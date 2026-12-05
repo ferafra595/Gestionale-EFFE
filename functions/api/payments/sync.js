@@ -37,6 +37,18 @@ export async function onRequestPost({env}){
   `).all()).results||[];
 
   const statements=[];let created=0,updated=0,removed=0;
+
+  // Servizi sospesi/terminati o con addebito automatico disattivato non devono lasciare rate completamente aperte.
+  const disabledServicePayments=await db.prepare(`
+    DELETE FROM payments
+    WHERE auto_generated=1 AND client_service_id IS NOT NULL
+      AND status NOT IN ('Pagato','Annullato','Parzialmente pagato')
+      AND client_service_id IN (
+        SELECT id FROM client_services
+        WHERE COALESCE(auto_billing,1)=0 OR COALESCE(status,'Attivo') NOT IN ('Attivo')
+      )
+  `).run();
+  removed+=Number(disabledServicePayments.meta?.changes||0);
   const clientById=new Map(clients.map(c=>[Number(c.id),c]));
   const configuredByClient=new Map();
   for(const s of services){
@@ -71,6 +83,12 @@ export async function onRequestPost({env}){
         const byPeriod=new Map(servicePayments.map(p=>[String(p.period||monthOf(p.due_date)||''),p]));
 
         if(isProject(service)){
+          // Se un servizio è stato trasformato da ricorrente a progetto, elimina le vecchie rate aperte.
+          for(const old of servicePayments){
+            if(!['Pagato','Annullato','Parzialmente pagato'].includes(String(old.status||''))&&String(old.type||'')!=='Progetto'){
+              statements.push(db.prepare('DELETE FROM payments WHERE id=?').bind(old.id));removed++;
+            }
+          }
           const due=String(service.due_date||service.start_date||today).slice(0,10);
           const period=monthOf(due)||nowPeriod;
           const existing=byPeriod.get(period)||servicePayments[0];
