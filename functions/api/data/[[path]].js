@@ -1,18 +1,18 @@
 const TABLES={
-  client_services:['client_id','service_id','custom_name','quantity','period','price','notes'],
+  client_services:['client_id','service_id','custom_name','quantity','period','price','billing_type','recurrence','start_date','end_date','due_date','billing_day','auto_billing','status','notes'],
   clients:['name','contact_name','phone','email','address','vat','status','relationship_type','monthly_value','source','auto_billing','billing_day','package_start_date','package_end_date','notes'],
   leads:['name','contact_name','phone','email','source','service_interest','stage','expected_value','probability','next_contact','notes','converted_client_id'],
   services:['name','category','indicative_price','internal_cost','unit','description'],
-  quotes:['client_id','issue_date','title','status','valid_until','introduction','objectives','strategy','items_json','total','duration','payment_terms','conditions','quote_number','template','client_snapshot_json','totals_json','notes'],
+  quotes:['client_id','lead_id','issue_date','title','status','valid_until','introduction','objectives','strategy','items_json','total','duration','payment_terms','conditions','quote_number','template','client_snapshot_json','totals_json','notes','sent_at','accepted_at','rejected_at','acceptance_notes'],
   contracts:['client_id','title','type','status','value','start_date','end_date','payment_terms','body'],
   invoices:['client_id','number','issue_date','due_date','subtotal','vat_rate','total','status','payment_date','payment_method','notes'],
-  payments:['client_id','type','amount','due_date','paid_date','status','method','reference','period','auto_generated','notes'],
+  payments:['client_id','client_service_id','type','amount','due_date','paid_date','status','method','reference','period','auto_generated','notes'],
   transactions:['client_id','payment_id','payment_receipt_id','direction','date','category','amount','description','notes'],
   subscriptions:['name','category','amount','frequency','start_date','renewal_date','status','closed_date','auto_expense','notes'],
   equipment:['name','category','purchase_cost','purchase_date','warranty_end','serial','status','notes'],
   reports:['client_id','title','period','followers','reach','views','interactions','contents','ad_spend','leads','cpl','worked','wins','improve','next_strategy','social_results_json'],
   documents:['client_id','name','category','storage_key','created_date'],
-  appointments:['client_id','title','appointment_date','start_time','end_time','type','status','location','phone','notes']
+  appointments:['client_id','lead_id','title','appointment_date','start_time','end_time','type','status','location','phone','notes']
 };
 
 export async function onRequest({request,env,params}){
@@ -29,8 +29,14 @@ export async function onRequest({request,env,params}){
 async function list(db,t){
   let sql=`SELECT ${t}.*`;
   if(TABLES[t].includes('client_id'))sql+=`, clients.name AS client_name, clients.status AS client_status`;
+  if(TABLES[t].includes('lead_id'))sql+=`, leads.name AS lead_name, leads.stage AS lead_stage`;
+  if(t==='client_services')sql+=`, services.name AS service_name, services.category AS service_category, services.unit AS service_unit`;
+  if(t==='payments')sql+=`, client_services.custom_name AS service_custom_name, services.name AS service_name`;
   sql+=` FROM ${t}`;
   if(TABLES[t].includes('client_id'))sql+=` LEFT JOIN clients ON clients.id=${t}.client_id`;
+  if(TABLES[t].includes('lead_id'))sql+=` LEFT JOIN leads ON leads.id=${t}.lead_id`;
+  if(t==='client_services')sql+=` LEFT JOIN services ON services.id=client_services.service_id`;
+  if(t==='payments')sql+=` LEFT JOIN client_services ON client_services.id=payments.client_service_id LEFT JOIN services ON services.id=client_services.service_id`;
   sql+=` ORDER BY ${orderField(t)} DESC`;
   const {results}=await db.prepare(sql).all();
   const items=results||[];
@@ -44,10 +50,11 @@ async function list(db,t){
     for(const x of items){
       const total=Math.max(0,Number(x.amount||0));
       let paid=Number(receiptMap.get(String(x.id))||0)+Number(legacyMap.get(String(x.id))||0);
-      if(String(x.status||'')==='Pagato'&&paid<=0)paid=total; // compatibilità con pagamenti storici
+      if(String(x.status||'')==='Pagato'&&paid<=0)paid=total;
       paid=Math.max(0,Math.min(total,paid));
       x.paid_amount=paid;
       x.residual_amount=Math.max(0,total-paid);
+      x.service_label=x.service_custom_name||x.service_name||null;
     }
   }
   return Response.json({items});
@@ -57,6 +64,12 @@ function orderField(t){return ({payments:'due_date',invoices:'issue_date',transa
 
 async function create(req,db,t){
   const data=await req.json();
+  if(t==='client_services'){
+    if(data.status===undefined)data.status='Attivo';
+    if(data.auto_billing===undefined)data.auto_billing=1;
+    if(data.billing_day===undefined)data.billing_day=30;
+    if(data.recurrence===undefined&&data.billing_type==='Ricorrente')data.recurrence='Mensile';
+  }
   if(t==='subscriptions'){
     if(!data.start_date)data.start_date=new Date().toISOString().slice(0,10);
     if(data.auto_expense===undefined)data.auto_expense=1;
@@ -67,6 +80,7 @@ async function create(req,db,t){
   const q=`INSERT INTO ${t} (${cols.join(',')}) VALUES (${cols.map(()=>'?').join(',')})`;
   const r=await db.prepare(q).bind(...vals).run();
   const id=r.meta.last_row_id;
+  if(t==='client_services')await recalcClientBilling(db,Number(data.client_id));
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
   return Response.json({ok:true,id,converted_client_id});
@@ -74,6 +88,11 @@ async function create(req,db,t){
 
 async function update(req,db,t,id){
   const data=await req.json();
+  let serviceClientId=null;
+  if(t==='client_services'){
+    const old=await db.prepare('SELECT client_id FROM client_services WHERE id=?').bind(id).first();
+    serviceClientId=Number(data.client_id||old?.client_id||0);
+  }
   if(t==='subscriptions'){
     if(/chius|disdett|annull/i.test(String(data.status||''))&&!data.closed_date)data.closed_date=new Date().toISOString().slice(0,10);
     if(String(data.status||'').toLowerCase()==='attivo')data.closed_date=null;
@@ -82,6 +101,7 @@ async function update(req,db,t,id){
   if(!cols.length)return Response.json({error:'Nessun dato'},{status:400});
   const q=`UPDATE ${t} SET ${cols.map(k=>`${k}=?`).join(',')}, updated_at=CURRENT_TIMESTAMP WHERE id=?`;
   await db.prepare(q).bind(...cols.map(k=>normalize(data[k])),id).run();
+  if(t==='client_services'&&serviceClientId)await recalcClientBilling(db,serviceClientId);
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
   return Response.json({ok:true,converted_client_id});
@@ -114,11 +134,39 @@ async function convertLeadIfNeeded(db,id){
 }
 
 async function remove(db,t,id){
+  let serviceClientId=null;
+  if(t==='client_services'){
+    const row=await db.prepare('SELECT client_id FROM client_services WHERE id=?').bind(id).first();
+    serviceClientId=Number(row?.client_id||0);
+    // Keep historical payments: detach the service instead of deleting financial history.
+    await db.prepare('UPDATE payments SET client_service_id=NULL WHERE client_service_id=?').bind(id).run();
+  }
   if(t==='payments'){
     try{await db.prepare('DELETE FROM transactions WHERE payment_id=? OR payment_receipt_id IN (SELECT id FROM payment_receipts WHERE payment_id=?)').bind(id,id).run()}catch{}
     try{await db.prepare('DELETE FROM payment_receipts WHERE payment_id=?').bind(id).run()}catch{}
   }
   await db.prepare(`DELETE FROM ${t} WHERE id=?`).bind(id).run();
+  if(t==='client_services'&&serviceClientId)await recalcClientBilling(db,serviceClientId);
   return Response.json({ok:true});
 }
+
+function recurringMonthlyEquivalent(row){
+  if(String(row.billing_type||'').toLowerCase()!=='ricorrente')return 0;
+  if(/terminat|annull|sospes/i.test(String(row.status||'')))return 0;
+  const amount=Math.max(0,Number(row.price||0))*Math.max(1,Number(row.quantity||1));
+  const recurrence=String(row.recurrence||'Mensile').toLowerCase();
+  if(recurrence==='trimestrale')return amount/3;
+  if(recurrence==='semestrale')return amount/6;
+  if(recurrence==='annuale')return amount/12;
+  return amount;
+}
+
+async function recalcClientBilling(db,clientId){
+  if(!clientId)return;
+  const rows=(await db.prepare('SELECT billing_type,recurrence,status,price,quantity FROM client_services WHERE client_id=? AND billing_type IS NOT NULL').bind(clientId).all()).results||[];
+  if(!rows.length)return; // client legacy: mantiene il canone storico finché non viene migrato ai servizi.
+  const monthly=rows.reduce((sum,row)=>sum+recurringMonthlyEquivalent(row),0);
+  await db.prepare('UPDATE clients SET monthly_value=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(Math.round(monthly*100)/100,clientId).run();
+}
+
 function normalize(v){return v===''?null:v}
