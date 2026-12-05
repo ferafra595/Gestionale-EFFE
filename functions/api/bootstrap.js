@@ -21,7 +21,7 @@ export async function onRequestPost({env}){
       ['auto_billing','INTEGER DEFAULT 1'],['billing_day','INTEGER DEFAULT 30'],
       ['package_start_date','TEXT'],['package_end_date','TEXT']
     ]));
-    added.push(...await addMissing(db,'leads', [['converted_client_id','INTEGER']]));
+    added.push(...await addMissing(db,'leads', [['converted_client_id','INTEGER'],['address','TEXT'],['vat','TEXT']]));
     added.push(...await addMissing(db,'payments', [['period','TEXT'],['auto_generated','INTEGER DEFAULT 0'],['client_service_id','INTEGER']]));
     added.push(...await addMissing(db,'transactions', [['client_id','INTEGER'],['payment_id','INTEGER'],['payment_receipt_id','INTEGER'],['subscription_id','INTEGER'],['subscription_period','TEXT'],['auto_generated','INTEGER DEFAULT 0']]));
     added.push(...await addMissing(db,'reports', [['social_results_json','TEXT']]));
