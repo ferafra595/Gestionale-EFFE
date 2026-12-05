@@ -546,6 +546,7 @@ function clientStatsPanel(c){
 }
 async function analyticsPage(){
   try{
+    try{await syncPayments(true)}catch(e){console.warn('Statistiche: sync pagamenti non disponibile',e)}
     const d=await api('/api/analytics');
     const all=d.clientStats||[],active=all.filter(x=>x.status==='Attivo'),ordered=[...active,...all.filter(x=>x.status!=='Attivo')];
     const first=ordered[0];
