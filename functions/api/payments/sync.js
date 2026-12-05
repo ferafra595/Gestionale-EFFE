@@ -68,9 +68,10 @@ export async function onRequestPost({env}){
 
   for(const client of clients){
     const clientId=Number(client.id);
-    const configured=(configuredByClient.get(clientId)||[]).filter(activeService);
+    const allConfigured=configuredByClient.get(clientId)||[];
+    const configured=allConfigured.filter(activeService);
 
-    if(configured.length){
+    if(allConfigured.length){
       const currentMrr=configured.filter(s=>isRecurring(s)&&(!s.start_date||String(s.start_date)<=today)&&(!s.end_date||String(s.end_date)>=today)).reduce((sum,s)=>{
         const value=serviceAmount(s),r=String(s.recurrence||'Mensile').toLowerCase();
         return sum+(r==='trimestrale'?value/3:r==='semestrale'?value/6:r==='annuale'?value/12:value);
@@ -113,7 +114,7 @@ export async function onRequestPost({env}){
         }
 
         if(!isRecurring(service))continue;
-        const start=monthOf(service.start_date)||monthOf(client.package_start_date)||monthOf(client.start_date);
+        const start=monthOf(service.billing_restart_date)||monthOf(service.start_date)||monthOf(client.package_start_date)||monthOf(client.start_date);
         if(!start||start>nowPeriod)continue;
         const rawEnd=monthOf(service.end_date)||monthOf(client.package_end_date)||monthOf(client.end_date);
         const end=rawEnd&&rawEnd<nowPeriod?rawEnd:nowPeriod;
