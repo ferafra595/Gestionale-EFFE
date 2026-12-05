@@ -22,11 +22,16 @@ export async function onRequestPost({env}){
       ['package_start_date','TEXT'],['package_end_date','TEXT']
     ]));
     added.push(...await addMissing(db,'leads', [['converted_client_id','INTEGER']]));
-    added.push(...await addMissing(db,'payments', [['period','TEXT'],['auto_generated','INTEGER DEFAULT 0']]));
+    added.push(...await addMissing(db,'payments', [['period','TEXT'],['auto_generated','INTEGER DEFAULT 0'],['client_service_id','INTEGER']]));
     added.push(...await addMissing(db,'transactions', [['client_id','INTEGER'],['payment_id','INTEGER'],['payment_receipt_id','INTEGER'],['subscription_id','INTEGER'],['subscription_period','TEXT'],['auto_generated','INTEGER DEFAULT 0']]));
     added.push(...await addMissing(db,'reports', [['social_results_json','TEXT']]));
     added.push(...await addMissing(db,'subscriptions', [['start_date','TEXT'],['closed_date','TEXT'],['auto_expense','INTEGER DEFAULT 1']]));
-    added.push(...await addMissing(db,'quotes', [['quote_number','TEXT'],['template',"TEXT DEFAULT 'premium'"],['client_snapshot_json','TEXT'],['totals_json','TEXT'],['notes','TEXT']]));
+    added.push(...await addMissing(db,'client_services', [
+      ['billing_type','TEXT'],['recurrence','TEXT'],['start_date','TEXT'],['end_date','TEXT'],
+      ['due_date','TEXT'],['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT']
+    ]));
+    added.push(...await addMissing(db,'appointments', [['lead_id','INTEGER']]));
+    added.push(...await addMissing(db,'quotes', [['quote_number','TEXT'],['template',"TEXT DEFAULT 'premium'"],['client_snapshot_json','TEXT'],['totals_json','TEXT'],['notes','TEXT'],['lead_id','INTEGER'],['sent_at','TEXT'],['accepted_at','TEXT'],['rejected_at','TEXT'],['acceptance_notes','TEXT']]));
 
     // Migrazione morbida: conserva i dati vecchi solo se i nuovi campi sono vuoti.
     await db.prepare(`UPDATE clients SET package_start_date=start_date WHERE package_start_date IS NULL AND start_date IS NOT NULL`).run();
@@ -81,7 +86,11 @@ export async function onRequestPost({env}){
       `CREATE INDEX IF NOT EXISTS idx_appointments_date_time ON appointments(appointment_date,start_time)`,
       `CREATE INDEX IF NOT EXISTS idx_appointments_client ON appointments(client_id)`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_quotes_number ON quotes(quote_number) WHERE quote_number IS NOT NULL`,
-      `CREATE INDEX IF NOT EXISTS idx_quotes_client_status ON quotes(client_id,status)`
+      `CREATE INDEX IF NOT EXISTS idx_quotes_client_status ON quotes(client_id,status)`,
+      `CREATE INDEX IF NOT EXISTS idx_client_services_billing ON client_services(client_id,billing_type,status,start_date,end_date)`,
+      `CREATE INDEX IF NOT EXISTS idx_payments_client_service_period ON payments(client_service_id,period)`,
+      `CREATE INDEX IF NOT EXISTS idx_quotes_lead_status ON quotes(lead_id,status)`,
+      `CREATE INDEX IF NOT EXISTS idx_appointments_lead ON appointments(lead_id)`
     ];
     for(const sql of indexes)await db.prepare(sql).run();
     return Response.json({ok:true,added});
