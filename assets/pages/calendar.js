@@ -79,7 +79,9 @@ async function appointmentsPage(anchor=state.appointmentAnchor||today()){
   try{
     if(/^\d{4}-\d{2}$/.test(anchor))anchor+='-01';
     state.appointmentAnchor=anchor;
-    const view=state.appointmentView||'week';
+    const mobile=window.matchMedia?.('(max-width:760px)').matches;
+    const view=state.appointmentView||(mobile?'day':'week');
+    state.appointmentView=view;
     const d=await api('/api/data/appointments'),items=d.items||[];
     const calendarHtml=view==='month'?calendarMonth(items,anchor):calendarTimeGrid(items,anchor,view);
     const upcoming=items.filter(x=>x.appointment_date>=today()&&!/annull/i.test(String(x.status||''))).sort((a,b)=>`${a.appointment_date} ${a.start_time||''}`.localeCompare(`${b.appointment_date} ${b.start_time||''}`)).slice(0,8);
@@ -93,12 +95,14 @@ async function appointmentsPage(anchor=state.appointmentAnchor||today()){
     $('#newAppointment').onclick=()=>appointmentForm({appointment_date:view==='day'?anchor:today()});
     qsa('.appointment-view-btn').forEach(b=>b.onclick=()=>{state.appointmentView=b.dataset.view;appointmentsPage(anchor)});
     qsa('.editAppointment,.gcal-event,.gcal-timed-event').forEach(b=>b.onclick=e=>{e.stopPropagation();appointmentForm(items.find(x=>String(x.id)===String(b.dataset.id||b.dataset.eventId)))});
-    qsa('.gcal-month-cell').forEach(c=>c.addEventListener('dblclick',e=>{if(e.target.closest('[data-event-id]'))return;appointmentForm({appointment_date:c.dataset.date})}));
-    qsa('.gcal-hour-slot').forEach(s=>s.addEventListener('dblclick',()=>appointmentForm({appointment_date:s.dataset.date,start_time:s.dataset.time,end_time:addHour(s.dataset.time)})));
+    qsa('.gcal-month-cell').forEach(cell=>cell.addEventListener('click',e=>{if(e.target.closest('[data-event-id],.gcal-more'))return;state.appointmentView='day';appointmentsPage(cell.dataset.date)}));
+    qsa('.gcal-hour-slot').forEach(slot=>slot.addEventListener('click',e=>{if(e.target.closest('[data-event-id]'))return;appointmentForm({appointment_date:slot.dataset.date,start_time:slot.dataset.time,end_time:addHour(slot.dataset.time)})}));
     qsa('.gcal-more').forEach(b=>b.onclick=e=>{e.stopPropagation();state.appointmentView='day';appointmentsPage(b.dataset.date)});
-    qsa('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.dataset.eventId);el.classList.add('dragging')}));
-    qsa('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragend',()=>el.classList.remove('dragging')));
-    qsa('.gcal-month-cell,.gcal-hour-slot').forEach(zone=>{zone.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('drop-target')});zone.addEventListener('dragleave',()=>zone.classList.remove('drop-target'));zone.addEventListener('drop',async e=>{e.preventDefault();zone.classList.remove('drop-target');const id=Number(e.dataTransfer.getData('text/plain')),a=items.find(x=>Number(x.id)===id);if(!a)return;await moveCalendarAppointment(a,zone.dataset.date,zone.dataset.time||null)})});
+    if(window.matchMedia?.('(pointer:fine)').matches){
+      qsa('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.dataset.eventId);el.classList.add('dragging')}));
+      qsa('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragend',()=>el.classList.remove('dragging')));
+      qsa('.gcal-month-cell,.gcal-hour-slot').forEach(zone=>{zone.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('drop-target')});zone.addEventListener('dragleave',()=>zone.classList.remove('drop-target'));zone.addEventListener('drop',async e=>{e.preventDefault();zone.classList.remove('drop-target');const id=Number(e.dataTransfer.getData('text/plain')),a=items.find(x=>Number(x.id)===id);if(!a)return;await moveCalendarAppointment(a,zone.dataset.date,zone.dataset.time||null)})});
+    }
   }catch(e){pageLoadError('Calendario',e)}
 }
 
