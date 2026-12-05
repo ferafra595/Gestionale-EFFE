@@ -71,6 +71,11 @@ export async function onRequestPost({env}){
     const configured=(configuredByClient.get(clientId)||[]).filter(activeService);
 
     if(configured.length){
+      const currentMrr=configured.filter(s=>isRecurring(s)&&(!s.start_date||String(s.start_date)<=today)&&(!s.end_date||String(s.end_date)>=today)).reduce((sum,s)=>{
+        const value=serviceAmount(s),r=String(s.recurrence||'Mensile').toLowerCase();
+        return sum+(r==='trimestrale'?value/3:r==='semestrale'?value/6:r==='annuale'?value/12:value);
+      },0);
+      statements.push(db.prepare('UPDATE clients SET monthly_value=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(Math.round(currentMrr*100)/100,clientId));
       // Quando il cliente passa al nuovo modello servizi, le rate legacy ancora aperte non devono duplicare gli importi.
       const legacyOpen=payments.filter(p=>Number(p.client_id)===clientId&&!p.client_service_id&&
         !['Pagato','Annullato','Parzialmente pagato'].includes(String(p.status||'')));
