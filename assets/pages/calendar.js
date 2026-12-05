@@ -91,14 +91,14 @@ async function appointmentsPage(anchor=state.appointmentAnchor||today()){
     $('#nextAppointment').onclick=()=>appointmentsPage(shiftCalendarAnchor(view,anchor,1));
     $('#appointmentToday').onclick=()=>appointmentsPage(today());
     $('#newAppointment').onclick=()=>appointmentForm({appointment_date:view==='day'?anchor:today()});
-    $$('.appointment-view-btn').forEach(b=>b.onclick=()=>{state.appointmentView=b.dataset.view;appointmentsPage(anchor)});
-    $$('.editAppointment,.gcal-event,.gcal-timed-event').forEach(b=>b.onclick=e=>{e.stopPropagation();appointmentForm(items.find(x=>String(x.id)===String(b.dataset.id||b.dataset.eventId)))});
-    $$('.gcal-month-cell').forEach(c=>c.addEventListener('dblclick',e=>{if(e.target.closest('[data-event-id]'))return;appointmentForm({appointment_date:c.dataset.date})}));
-    $$('.gcal-hour-slot').forEach(s=>s.addEventListener('dblclick',()=>appointmentForm({appointment_date:s.dataset.date,start_time:s.dataset.time,end_time:addHour(s.dataset.time)})));
-    $('.gcal-more').forEach(b=>b.onclick=e=>{e.stopPropagation();state.appointmentView='day';appointmentsPage(b.dataset.date)});
-    $('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.dataset.eventId);el.classList.add('dragging')}));
-    $('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragend',()=>el.classList.remove('dragging')));
-    $('.gcal-month-cell,.gcal-hour-slot').forEach(zone=>{zone.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('drop-target')});zone.addEventListener('dragleave',()=>zone.classList.remove('drop-target'));zone.addEventListener('drop',async e=>{e.preventDefault();zone.classList.remove('drop-target');const id=Number(e.dataTransfer.getData('text/plain')),a=items.find(x=>Number(x.id)===id);if(!a)return;await moveCalendarAppointment(a,zone.dataset.date,zone.dataset.time||null)})});
+    $$$('.appointment-view-btn').forEach(b=>b.onclick=()=>{state.appointmentView=b.dataset.view;appointmentsPage(anchor)});
+    $$$('.editAppointment,.gcal-event,.gcal-timed-event').forEach(b=>b.onclick=e=>{e.stopPropagation();appointmentForm(items.find(x=>String(x.id)===String(b.dataset.id||b.dataset.eventId)))});
+    $$$('.gcal-month-cell').forEach(c=>c.addEventListener('dblclick',e=>{if(e.target.closest('[data-event-id]'))return;appointmentForm({appointment_date:c.dataset.date})}));
+    $$$('.gcal-hour-slot').forEach(s=>s.addEventListener('dblclick',()=>appointmentForm({appointment_date:s.dataset.date,start_time:s.dataset.time,end_time:addHour(s.dataset.time)})));
+    $$('.gcal-more').forEach(b=>b.onclick=e=>{e.stopPropagation();state.appointmentView='day';appointmentsPage(b.dataset.date)});
+    $$('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.dataset.eventId);el.classList.add('dragging')}));
+    $$('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragend',()=>el.classList.remove('dragging')));
+    $$('.gcal-month-cell,.gcal-hour-slot').forEach(zone=>{zone.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('drop-target')});zone.addEventListener('dragleave',()=>zone.classList.remove('drop-target'));zone.addEventListener('drop',async e=>{e.preventDefault();zone.classList.remove('drop-target');const id=Number(e.dataTransfer.getData('text/plain')),a=items.find(x=>Number(x.id)===id);if(!a)return;await moveCalendarAppointment(a,zone.dataset.date,zone.dataset.time||null)})});
   }catch(e){pageLoadError('Calendario',e)}
 }
 
