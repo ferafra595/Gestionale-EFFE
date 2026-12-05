@@ -27,7 +27,7 @@ export async function onRequestGet({request,env}){
     const activeMonth=today.slice(0,7);
     const [clients,payments,tasks,contents,packages,leads]=await env.DB.batch([
       env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(ROUND(SUM(CASE WHEN "+(pausedTable?"NOT EXISTS (SELECT 1 FROM client_billing_pauses bp WHERE bp.client_id=clients.id AND ? BETWEEN bp.start_month AND bp.end_month)":"1=1")+" THEN COALESCE(monthly_value,0) ELSE 0 END),2),0) AS monthly_value FROM clients WHERE status='Attivo'").bind(...(pausedTable?[activeMonth]:[])),
-      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(ROUND(SUM(p.amount),2),0) AS nominal_amount FROM payments p JOIN clients c ON c.id=p.client_id WHERE c.status='Attivo' AND p.status IN ('Da pagare','Scaduto','Parzialmente pagato') AND p.due_date<?").bind(today),
+      env.DB.prepare("SELECT COUNT(*) AS count, COALESCE(ROUND(SUM(MAX(0,p.amount-(COALESCE((SELECT SUM(amount) FROM payment_receipts r WHERE r.payment_id=p.id),0)+COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.payment_id=p.id),0)))),2),0) AS residual_amount FROM payments p JOIN clients c ON c.id=p.client_id WHERE c.status='Attivo' AND p.status IN ('Da pagare','Scaduto','Parzialmente pagato') AND p.due_date<?").bind(today),
       env.DB.prepare("SELECT t.id,t.title,t.status,t.priority,t.due_date,c.name AS client_name FROM tasks t LEFT JOIN clients c ON c.id=t.client_id WHERE COALESCE(t.status,'') NOT IN ('Completato','Annullato','Archiviato') ORDER BY CASE WHEN t.due_date IS NULL THEN 1 ELSE 0 END,t.due_date ASC,t.id DESC LIMIT 40"),
       env.DB.prepare("SELECT x.id,x.title,x.type,x.status,x.date,c.name AS client_name FROM content x LEFT JOIN clients c ON c.id=x.client_id WHERE COALESCE(x.status,'') NOT IN ('Pubblicato','Completato','Annullato') ORDER BY CASE WHEN x.date IS NULL THEN 1 ELSE 0 END,x.date ASC,x.id DESC LIMIT 40"),
       env.DB.prepare("SELECT name,package_end_date AS date FROM clients WHERE status='Attivo' AND package_end_date BETWEEN ? AND date(?,'+30 days') ORDER BY package_end_date LIMIT 20").bind(today,today),
@@ -36,12 +36,12 @@ export async function onRequestGet({request,env}){
     return respond({
       as_of:today,
       clients:clients.results?.[0]||{count:0,monthly_value:0},
-      overdue_payments:payments.results?.[0]||{count:0,nominal_amount:0},
+      overdue_payments:payments.results?.[0]||{count:0,residual_amount:0},
       open_tasks:tasks.results||[],
       pending_content:contents.results||[],
       packages_ending_30d:packages.results||[],
       leads_to_contact:Number(leads.results?.[0]?.count||0),
-      limitations:["Riepilogo sintetico, massimo 40 task e 40 contenuti","Importi scaduti nominali, non saldo residuo","MRR netto delle sospensioni del mese corrente","Date basate su UTC"]
+      limitations:["Riepilogo sintetico, massimo 40 task e 40 contenuti","MRR netto delle sospensioni del mese corrente","Date basate su UTC"]
     });
   }catch(_){return respond({error:"Impossibile generare il briefing"},500);}
 }
