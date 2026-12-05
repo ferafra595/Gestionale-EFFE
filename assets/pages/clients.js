@@ -163,18 +163,34 @@ async function clientServiceForm(client,item=null,currentServices=[]){
         :await api('/api/data/client_services',{method:'POST',body:JSON.stringify(data)});
       await loadClients();closeModal();
 
-      const billing=result?.billing||null;
+      let billing=result?.billing||null;
+      let billingError=result?.billing_error||null;
+
+      if(billingError&&String(client.status||'')==='Attivo'&&Number(data.auto_billing||0)===1){
+        try{
+          await syncPayments(true);
+          const payData=await api('/api/data/payments');
+          const created=(payData.items||[]).find(p=>String(p.client_service_id)===String(result.id||item?.id));
+          if(created){billing={payment_id:created.id,created:1};billingError=null}
+        }catch(syncErr){
+          billingError=billingError+' · '+String(syncErr?.message||syncErr);
+        }
+      }else{
+        syncPayments(true).catch(err=>console.warn('Sync pagamenti secondario:',err));
+      }
+
       if(String(client.status||'')!=='Attivo'){
         toast('Servizio salvato. Il cliente non è Attivo: nessuna nuova rata generata.');
       }else if(Number(data.auto_billing||0)===0){
         toast('Servizio salvato. Pagamenti automatici disattivati per questo servizio.');
       }else if(billing?.payment_id){
         toast(`Servizio salvato · pagamento ${billing.created?'creato':'aggiornato'} correttamente`);
+      }else if(billingError){
+        toast('Servizio salvato, ma pagamento non creato: '+billingError);
       }else{
         toast('Servizio salvato. Nessuna rata dovuta nel periodo corrente.');
       }
 
-      syncPayments(true).catch(err=>console.warn('Sync pagamenti secondario:',err));
       clientProfile(client.id);
     }catch(e){toast(e.message)}
   });
