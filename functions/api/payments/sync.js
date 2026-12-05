@@ -1,3 +1,18 @@
+async function billingColumns(db,table){const r=await db.prepare(`PRAGMA table_info(${table})`).all();return new Set((r.results||[]).map(x=>String(x.name)))}
+async function billingEnsureColumns(db,table,defs){const have=await billingColumns(db,table);for(const [name,type] of defs){if(have.has(name))continue;try{await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`).run()}catch(e){if(!/duplicate column/i.test(String(e?.message||e)))throw e}}}
+async function ensureBillingSchema(db){
+  await billingEnsureColumns(db,'clients',[
+    ['auto_billing','INTEGER DEFAULT 1'],['billing_day','INTEGER DEFAULT 30'],['start_date','TEXT'],['end_date','TEXT'],
+    ['package_start_date','TEXT'],['package_end_date','TEXT'],['created_at','TEXT'],['updated_at','TEXT']
+  ]);
+  await billingEnsureColumns(db,'client_services',[
+    ['billing_type','TEXT'],['recurrence','TEXT'],['start_date','TEXT'],['end_date','TEXT'],['due_date','TEXT'],
+    ['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT'],['billing_restart_date','TEXT'],['created_at','TEXT'],['updated_at','TEXT']
+  ]);
+  await billingEnsureColumns(db,'payments',[
+    ['period','TEXT'],['auto_generated','INTEGER DEFAULT 0'],['client_service_id','INTEGER'],['created_at','TEXT'],['updated_at','TEXT']
+  ]);
+}
 function currentPeriod(){const d=new Date();return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`}
 function lastDay(y,m){return new Date(Date.UTC(y,m,0)).getUTCDate()}
 function dueDateFor(period,day){const [y,m]=period.split('-').map(Number),d=Math.min(Math.max(Number(day||30),1),lastDay(y,m));return `${period}-${String(d).padStart(2,'0')}`}
@@ -14,6 +29,7 @@ export async function onRequestPost({env}){
   const db=env.DB;
   if(!db)return Response.json({error:'Binding D1 DB mancante'},{status:500});
   try{
+  await ensureBillingSchema(db);
 
   const nowPeriod=currentPeriod(),today=new Date().toISOString().slice(0,10);
   const clients=(await db.prepare(`
