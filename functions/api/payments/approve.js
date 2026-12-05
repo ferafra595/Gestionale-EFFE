@@ -9,7 +9,7 @@ async function paidSoFar(db,id){
 export async function onRequestPost({request,env}){
   const db=env.DB;if(!db)return Response.json({error:'Binding D1 DB mancante'},{status:500});
   const {id}=await request.json().catch(()=>({}));if(!id)return Response.json({error:'Pagamento non valido'},{status:400});
-  const p=await db.prepare(`SELECT p.*,c.name client_name,c.status client_status FROM payments p LEFT JOIN clients c ON c.id=p.client_id WHERE p.id=?`).bind(id).first();
+  const p=await db.prepare(`SELECT p.*,c.name client_name,c.status client_status,COALESCE(cs.custom_name,s.name) service_name FROM payments p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN client_services cs ON cs.id=p.client_service_id LEFT JOIN services s ON s.id=cs.service_id WHERE p.id=?`).bind(id).first();
   if(!p)return Response.json({error:'Pagamento non trovato'},{status:404});
   if(p.client_id && p.client_status!=='Attivo')return Response.json({error:'Il cliente non è attivo. Riattivalo prima di confermare un incasso.'},{status:400});
 
@@ -20,7 +20,7 @@ export async function onRequestPost({request,env}){
   }
 
   const today=new Date().toISOString().slice(0,10),effectiveDate=Number(p.auto_generated||0)===1&&p.due_date?p.due_date:(p.paid_date||p.due_date||today);
-  const description=`${already>0?'Saldo':'Incasso'} ${p.client_name||'cliente'}${p.period?` - ${p.period}`:''}`;
+  const description=`${already>0?'Saldo':'Incasso'} ${p.client_name||'cliente'}${p.service_name?` · ${p.service_name}`:''}${p.period?` - ${p.period}`:''}`;
 
   if(already<=0){
     // Compatibilità con il flusso storico: un incasso completo resta collegato direttamente al pagamento.
