@@ -156,6 +156,9 @@ async function remove(db,t,id){
 function recurringMonthlyEquivalent(row){
   if(String(row.billing_type||'').toLowerCase()!=='ricorrente')return 0;
   if(/terminat|annull|sospes/i.test(String(row.status||'')))return 0;
+  const now=new Date().toISOString().slice(0,10);
+  if(row.start_date&&String(row.start_date)>now)return 0;
+  if(row.end_date&&String(row.end_date)<now)return 0;
   const amount=Math.max(0,Number(row.price||0))*Math.max(1,Number(row.quantity||1));
   const recurrence=String(row.recurrence||'Mensile').toLowerCase();
   if(recurrence==='trimestrale')return amount/3;
