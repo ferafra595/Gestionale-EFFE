@@ -258,7 +258,7 @@ async function renderClientPausePanel(client){
         toast('Canone sospeso per '+result.excluded_months+' mesi. Rate automatiche aperte escluse: '+result.removed_open_installments)
       }catch(e){b.disabled=false;b.textContent='Sospendi canone';toast(e.message)}
     };
-    $('.removePause').forEach(b=>b.onclick=async()=>{
+    $$('.removePause').forEach(b=>b.onclick=async()=>{
       if(!confirm('Riattivare il canone? I pagamenti automatici potranno tornare dovuti.'))return;
       b.disabled=true;
       try{await api('/api/clients/'+client.id+'/pauses',{method:'POST',body:JSON.stringify({action:'resume',pause_id:Number(b.dataset.id)})});await syncPayments(true);clearApiCache();await renderClientPausePanel(client);toast('Canone riattivato')}
@@ -543,7 +543,7 @@ async function loadMultiMeta(clients){
           found.map(x=>'<label style="display:block;padding:6px"><input type="checkbox" class="metaLinkChoice" value="'+Number(x.client_id)+'" checked> '+esc(x.client_name)+' → @'+esc(x.username)+'</label>').join('')+
           '<button class="btn btn-primary" id="metaMultiApply">Collega account selezionati</button>';
         $('#metaMultiApply').onclick=async()=>{
-          const selected=$('.metaLinkChoice:checked').map(x=>Number(x.value));
+          const selected=$$('.metaLinkChoice:checked').map(x=>Number(x.value));
           if(!selected.length)return toast('Nessun account selezionato');
           if(!confirm('Confermi l’associazione di '+selected.length+' account Instagram ai clienti EFFE?'))return;
           const b=$('#metaMultiApply');b.disabled=true;
