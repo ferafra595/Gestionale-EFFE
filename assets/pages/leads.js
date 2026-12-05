@@ -61,7 +61,7 @@ async function leadProfile(id){
     $('#leadSetFollowup').onclick=()=>leadForm(l);
     $('#openConvertedClient')?.addEventListener('click',()=>clientProfile(Number(d.client.id)));
     $('#convertLeadProfile')?.addEventListener('click',async()=>{if(!confirm('Convertire questo lead in cliente attivo? Anagrafica e collegamenti verranno mantenuti.'))return;await api('/api/data/leads/'+l.id,{method:'PUT',body:JSON.stringify({stage:'Cliente'})});await loadClients();const fresh=await api('/api/leads/'+l.id+'/profile');toast('Lead convertito in cliente');clientProfile(Number(fresh.lead.converted_client_id))});
-    $$('.openLeadQuote').forEach(b=>b.onclick=async()=>{const all=(await api('/api/data/quotes')).items||[];quoteEditor(all.find(x=>String(x.id)===String(b.dataset.id)),all)});
+    $('.openLeadQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
     $$('.openLeadAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
     $('#deleteLeadProfile').onclick=async()=>{if(!confirm('Eliminare definitivamente questo lead?'))return;await api('/api/data/leads/'+l.id,{method:'DELETE'});toast('Lead eliminato');crmPage()};
   }catch(e){pageLoadError('Scheda lead',e)}
