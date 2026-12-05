@@ -6,10 +6,17 @@ function isOneTimeService(row){if(/progetto|una tantum/i.test(String(row?.billin
 function isCancelled(v){return /annull|cancel|perso/i.test(String(v||''))}
 function activeConfiguredService(row){return row?.billing_type&&!/terminat|annull|sospes|inattiv/i.test(String(row?.status||'Attivo'))}
 function recurringService(row){return String(row?.billing_type||'').toLowerCase()==='ricorrente'&&activeConfiguredService(row)}
-function recurringMonthlyEquivalent(row){
+function recurringBaseMonthly(row){
   if(!recurringService(row))return 0;
   const amount=n(row.price)*Math.max(1,n(row.quantity)||1),r=String(row.recurrence||'Mensile').toLowerCase();
   return r==='trimestrale'?amount/3:r==='semestrale'?amount/6:r==='annuale'?amount/12:amount;
+}
+function recurringMonthlyEquivalent(row){
+  const base=recurringBaseMonthly(row);if(!base)return 0;
+  const now=today();
+  if(row.start_date&&String(row.start_date)>now)return 0;
+  if(row.end_date&&String(row.end_date)<now)return 0;
+  return base;
 }
 function minDate(values){const v=values.filter(Boolean).sort();return v[0]||''}
 function maxDate(values){const v=values.filter(Boolean).sort();return v.at(-1)||''}
@@ -60,7 +67,7 @@ export async function onRequestGet({env}){
     // Valore 12 mesi: ogni canone mensile viene annualizzato per 12 mesi dalla sua partenza,
     // indipendentemente dal mese del calendario. I lavori una tantum entrano una sola volta.
     const recurringMonthly=serviceAware?recurringRows.reduce((s,x)=>s+recurringMonthlyEquivalent(x),0):n(c.monthly_value);
-    const recurring12=recurringMonthly*12;
+    const recurring12=(serviceAware?recurringRows.reduce((s,x)=>s+recurringBaseMonthly(x),0):recurringMonthly)*12;
     const twelveMonthValue=recurring12+oneTimeValue;
     // Valore fino al 31/12: solo le mensilità che ricadono nell'anno corrente,
     // dalla data di inizio del pacchetto (o dal 1/1 se iniziato prima), rispettando un'eventuale fine anticipata.
@@ -73,14 +80,14 @@ export async function onRequestGet({env}){
       },0);
     };
     const recurringToYearEnd=serviceAware
-      ?recurringRows.reduce((sum,row)=>{const months=recurringMonthsToYearEnd(row.start_date||today(),row.end_date||'');return sum+recurringMonthlyEquivalent(row)*Math.max(0,months-pauseMonthsFor(row.start_date,row.end_date))},0)
+      ?recurringRows.reduce((sum,row)=>{const months=recurringMonthsToYearEnd(row.start_date||today(),row.end_date||'');return sum+recurringBaseMonthly(row)*Math.max(0,months-pauseMonthsFor(row.start_date,row.end_date))},0)
       :n(c.monthly_value)*Math.max(0,monthsToYearEnd-pauseMonthsFor(pkgStart,pkgEnd));
     // Una tantum: i servizi senza data propria usano la data inizio pacchetto; i progetti usano start_date/deadline/created_at.
     const oneTimeServicesThisYear=(pkgStart&&oneTimeFallsInCurrentYear(pkgStart))?oneTimeServicesValue:0;
     const projectsThisYear=clientProjects.filter(p=>oneTimeFallsInCurrentYear(p.start_date||p.deadline||p.created_at)).reduce((s,x)=>s+n(x.value),0);
     const yearEndValue=recurringToYearEnd+oneTimeServicesThisYear+projectsThisYear;
     const packageMonths=(pkgStart&&pkgEnd)?monthCountBetween(pkgStart,pkgEnd):(pkgStart?12:0);
-    const recurringPackageValue=serviceAware?recurringRows.reduce((sum,row)=>{const months=row.start_date?(row.end_date?monthCountBetween(row.start_date,row.end_date):12):12;return sum+recurringMonthlyEquivalent(row)*months},0):n(c.monthly_value)*packageMonths;
+    const recurringPackageValue=serviceAware?recurringRows.reduce((sum,row)=>{const months=row.start_date?(row.end_date?monthCountBetween(row.start_date,row.end_date):12):12;return sum+recurringBaseMonthly(row)*months},0):n(c.monthly_value)*packageMonths;
     const packageTotalValue=recurringPackageValue+oneTimeValue;
     const activeUntil=pkgEnd&&pkgEnd<today()?pkgEnd:today();
     const monthsActive=(pkgStart&&pkgStart<=activeUntil)?monthCountBetween(pkgStart,activeUntil):0;
