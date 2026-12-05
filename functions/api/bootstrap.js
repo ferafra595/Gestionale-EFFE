@@ -28,7 +28,7 @@ export async function onRequestPost({env}){
     added.push(...await addMissing(db,'subscriptions', [['start_date','TEXT'],['closed_date','TEXT'],['auto_expense','INTEGER DEFAULT 1']]));
     added.push(...await addMissing(db,'client_services', [
       ['billing_type','TEXT'],['recurrence','TEXT'],['start_date','TEXT'],['end_date','TEXT'],
-      ['due_date','TEXT'],['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT']
+      ['due_date','TEXT'],['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT'],['billing_restart_date','TEXT']
     ]));
     added.push(...await addMissing(db,'quotes', [['quote_number','TEXT'],['template',"TEXT DEFAULT 'premium'"],['client_snapshot_json','TEXT'],['totals_json','TEXT'],['notes','TEXT'],['lead_id','INTEGER'],['sent_at','TEXT'],['accepted_at','TEXT'],['rejected_at','TEXT'],['acceptance_notes','TEXT']]));
 
