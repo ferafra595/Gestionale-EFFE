@@ -1,5 +1,5 @@
 const TABLES={
-  client_services:['client_id','service_id','custom_name','quantity','period','price','billing_type','recurrence','start_date','end_date','due_date','billing_day','auto_billing','status','notes'],
+  client_services:['client_id','service_id','custom_name','quantity','period','price','billing_type','recurrence','start_date','end_date','due_date','billing_day','auto_billing','status','billing_restart_date','notes'],
   clients:['name','contact_name','phone','email','address','vat','status','relationship_type','monthly_value','source','auto_billing','billing_day','package_start_date','package_end_date','notes'],
   leads:['name','contact_name','phone','email','address','vat','source','service_interest','stage','expected_value','probability','next_contact','notes','converted_client_id'],
   services:['name','category','indicative_price','internal_cost','unit','description'],
@@ -169,7 +169,7 @@ function recurringMonthlyEquivalent(row){
 
 async function recalcClientBilling(db,clientId){
   if(!clientId)return;
-  const rows=(await db.prepare('SELECT billing_type,recurrence,status,price,quantity FROM client_services WHERE client_id=? AND billing_type IS NOT NULL').bind(clientId).all()).results||[];
+  const rows=(await db.prepare('SELECT billing_type,recurrence,status,price,quantity,start_date,end_date FROM client_services WHERE client_id=? AND billing_type IS NOT NULL').bind(clientId).all()).results||[];
   if(!rows.length)return; // client legacy: mantiene il canone storico finché non viene migrato ai servizi.
   const monthly=rows.reduce((sum,row)=>sum+recurringMonthlyEquivalent(row),0);
   await db.prepare('UPDATE clients SET monthly_value=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(Math.round(monthly*100)/100,clientId).run();
