@@ -14,6 +14,7 @@ function quoteTotalsSummary(t,compact=false){const rec=Object.entries(t.recurrin
 function quoteStatusClass(s){return /accett/i.test(s)?'ok':/rifiut|scad/i.test(s)?'danger':/inviat/i.test(s)?'info':'warn'}
 async function quotesPage(){
   const d=await api('/api/data/quotes'),items=d.items||[];
+  const openId=Number(window.effeQuoteOpenId||0);if(openId){window.effeQuoteOpenId=null;const target=items.find(x=>Number(x.id)===openId);if(target)return quoteEditor(target,items,{})}
   const context=window.effeQuoteContext||null;
   if(context){window.effeQuoteContext=null;return quoteEditor(null,items,context)}
   $('#content').innerHTML=`<div class="page-head"><div><h1>Preventivi</h1><p>Proposte commerciali collegate a clienti e lead, con stato, accettazione e conversione.</p></div><button class="btn btn-primary" id="newQuote">＋ Nuovo preventivo</button></div><div class="quote-list-grid">${items.map(q=>{const t=quoteParseJSON(q.totals_json,null)||quoteTotals(quoteParseJSON(q.items_json,[])),name=q.client_name||q.lead_name||quoteParseJSON(q.client_snapshot_json,{}).name||'Contatto';return `<article class="card quote-list-card"><div class="quote-list-top"><div><div class="quote-number">${esc(q.quote_number||`PREV-${q.id}`)}</div><h3>${esc(q.title||'Preventivo')}</h3><p>${esc(name)}${q.lead_id&&!q.client_id?' · Lead':''}</p></div><span class="badge ${quoteStatusClass(q.status)}">${esc(q.status||'Bozza')}</span></div><div class="quote-list-meta"><span>Emesso ${fmtDate(q.issue_date)}</span><span>Valido fino al ${fmtDate(q.valid_until)}</span></div><div class="quote-list-value">${esc(quoteTotalsSummary(t,true))}</div><div class="quote-list-actions">
@@ -60,7 +61,7 @@ async function quoteConvertLead(q){
   const clientId=Number(profile.lead?.converted_client_id||0);
   if(!clientId)return toast('Conversione cliente non completata.');
   await api('/api/data/quotes/'+q.id,{method:'PUT',body:JSON.stringify({client_id:clientId})});
-  await loadClients();toast('Lead convertito. Il preventivo ora è collegato al cliente.');clientProfile(clientId);
+  await loadClients();toast('Lead convertito. Il preventivo ora è collegato al cliente.');navigate('clients');setTimeout(()=>clientProfile(clientId),60);
 }
 
 async function quoteEditor(item=null,allItems=[],context={}){
@@ -177,6 +178,6 @@ async function quoteCreatePackage(q){
         notes:`source_quote_id:${q.id}\nPreventivo ${q.quote_number||''}\n${r.description||''}`
       })});
     }
-    await loadClients();await syncPayments(true);toast('Servizi attivati e pagamenti generati separatamente');clientProfile(Number(q.client_id));
+    await loadClients();await syncPayments(true);toast('Servizi attivati e pagamenti generati separatamente');navigate('clients');setTimeout(()=>clientProfile(Number(q.client_id)),60);
   }catch(e){toast(e.message)}
 }
