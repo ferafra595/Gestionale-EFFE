@@ -137,3 +137,100 @@ Atteso in condizioni normali:
 - orphan_receipts = 0
 
 Qualsiasi valore > 0 va analizzato prima di ulteriori modifiche ai dati.
+
+
+## 13. Più servizi sullo stesso cliente
+
+Configurare sullo stesso cliente:
+
+- Gestione Social — Ricorrente mensile — 450 €
+- Meta Ads — Ricorrente mensile — 150 €
+- Sito Web — Progetto — 1.200 €
+
+Atteso:
+
+- MRR equivalente = 600 €
+- due rate ricorrenti distinte ogni mese
+- una rata progetto distinta per il sito
+- nessuna fusione degli importi
+- ogni riga Pagamenti mostra il proprio servizio
+
+## 14. Migrazione cliente legacy
+
+Su un cliente con una rata legacy già Pagata o Parzialmente pagata nel mese corrente, aggiungere servizi v32.
+
+Atteso:
+
+- la rata storica resta intatta
+- non viene generata una seconda rata ricorrente per lo stesso mese durante la migrazione
+- dai mesi successivi i pagamenti vengono generati per servizio
+
+## 15. Stato servizio
+
+Provare:
+
+- Attivo → Sospeso
+- Attivo → Terminato
+- Ricorrente → Progetto
+
+Atteso:
+
+- rate completamente aperte non più dovute vengono eliminate
+- rate pagate/parziali restano nello storico
+- cambio Ricorrente → Progetto genera una sola rata progetto coerente
+
+## 16. Preventivo → Lead → Cliente
+
+Creare un preventivo scegliendo **Nuovo contatto**.
+
+Atteso:
+
+1. viene creato automaticamente un Lead;
+2. il preventivo compare nella scheda Lead;
+3. Segna inviato registra la data;
+4. Accetta registra la data di accettazione;
+5. Converti in cliente mantiene preventivo e appuntamenti collegati;
+6. Attiva servizi crea una voce cliente separata per ogni riga del preventivo;
+7. i pagamenti vengono generati separatamente per servizio.
+
+## 17. Calendario
+
+Verificare:
+
+- Mese / Settimana / Giorno
+- doppio click su giorno
+- doppio click su slot orario
+- modifica evento
+- collegamento a cliente
+- collegamento a lead
+- drag & drop su altro giorno
+- drag & drop su altro orario
+- durata mantenuta dopo lo spostamento
+- eventi sovrapposti visibili affiancati
+
+## 18. Scheda cliente
+
+Verificare dalla sola scheda cliente:
+
+- modifica anagrafica
+- aggiungi/modifica/rimuovi servizio
+- nuovo preventivo
+- nuovo appuntamento
+- pagamenti
+- fatture
+- contratti
+- report
+- storico documenti
+- KPI economici aggiornati
+
+## 19. Scheda lead
+
+Verificare:
+
+- modifica anagrafica
+- follow-up
+- nuovo preventivo
+- nuovo appuntamento
+- storico preventivi/appuntamenti
+- conversione a cliente
+- collegamenti conservati dopo conversione
