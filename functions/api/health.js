@@ -27,9 +27,9 @@ export async function onRequestGet({env}){
         FROM payments p WHERE p.status='Parzialmente pagato'
       ) x WHERE received<=0 OR received>=amount-0.009`),
       db.prepare(`SELECT COUNT(*) AS count FROM (
-        SELECT client_id,period,COUNT(*) n FROM payments
+        SELECT client_id,COALESCE(client_service_id,0) service_key,period,COUNT(*) n FROM payments
         WHERE auto_generated=1 AND period IS NOT NULL
-        GROUP BY client_id,period HAVING COUNT(*)>1
+        GROUP BY client_id,COALESCE(client_service_id,0),period HAVING COUNT(*)>1
       ) x`),
       db.prepare(`SELECT COUNT(*) AS count FROM payment_receipts r
         LEFT JOIN payments p ON p.id=r.payment_id WHERE p.id IS NULL`)
