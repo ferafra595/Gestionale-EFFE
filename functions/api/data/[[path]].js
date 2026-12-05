@@ -130,6 +130,8 @@ async function convertLeadIfNeeded(db,id){
     clientId=r.meta.last_row_id;
   }
   await db.prepare(`UPDATE leads SET converted_client_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`).bind(clientId,id).run();
+  try{await db.prepare(`UPDATE quotes SET client_id=COALESCE(client_id,?),updated_at=CURRENT_TIMESTAMP WHERE lead_id=?`).bind(clientId,id).run()}catch{}
+  try{await db.prepare(`UPDATE appointments SET client_id=COALESCE(client_id,?),updated_at=CURRENT_TIMESTAMP WHERE lead_id=?`).bind(clientId,id).run()}catch{}
   return clientId;
 }
 
