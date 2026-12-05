@@ -28,7 +28,7 @@ function calendarEventClass(a){
   return 'default';
 }
 function calendarEventButton(a,compact=false){
-  return `<button type="button" class="gcal-event ${calendarEventClass(a)} ${/annull/i.test(String(a.status||''))?'cancelled':''}" data-event-id="${a.id}" title="${esc(a.title||'Appuntamento')}"><span>${compact?calendarEventLabel(a):esc(a.title||'Appuntamento')}</span>${!compact&&a.start_time?`<small>${esc(String(a.start_time).slice(0,5))}${a.client_name?` · ${esc(a.client_name)}`:a.lead_name?` · ${esc(a.lead_name)}`:''}</small>`:''}</button>`;
+  return `<button type="button" draggable="true" class="gcal-event ${calendarEventClass(a)} ${/annull/i.test(String(a.status||''))?'cancelled':''}" data-event-id="${a.id}" title="${esc(a.title||'Appuntamento')}"><span>${compact?calendarEventLabel(a):esc(a.title||'Appuntamento')}</span>${!compact&&a.start_time?`<small>${esc(String(a.start_time).slice(0,5))}${a.client_name?` · ${esc(a.client_name)}`:a.lead_name?` · ${esc(a.lead_name)}`:''}</small>`:''}</button>`;
 }
 
 function calendarMonth(items,anchor){
@@ -66,7 +66,7 @@ function calendarTimeGrid(items,anchor,view){
   const dayHeads=days.map(key=>{const d=dateFromISO(key);return `<div class="gcal-day-head ${key===today()?'today':''}" data-date="${key}"><span>${new Intl.DateTimeFormat('it-IT',{weekday:'short'}).format(d)}</span><b>${d.getDate()}</b></div>`}).join('');
   const cols=days.map(key=>{
     const ev=items.filter(x=>x.appointment_date===key&&!/annull/i.test(String(x.status||'')));
-    const blocks=ev.map(a=>{const p=eventPosition(a,startHour,endHour);return `<button type="button" class="gcal-timed-event ${calendarEventClass(a)}" data-event-id="${a.id}" style="top:${p.top}%;height:${p.height}%"><strong>${esc(a.title||'Appuntamento')}</strong><span>${esc(String(a.start_time||'').slice(0,5))}${a.end_time?`–${esc(String(a.end_time).slice(0,5))}`:''}</span><small>${esc(a.client_name||a.lead_name||a.location||'')}</small></button>`}).join('');
+    const blocks=ev.map(a=>{const p=eventPosition(a,startHour,endHour),rangeA={s:minutesOf(a.start_time,startHour*60),e:minutesOf(a.end_time,minutesOf(a.start_time,startHour*60)+60)},overlaps=ev.filter(b=>{const s=minutesOf(b.start_time,startHour*60),e=minutesOf(b.end_time,s+60);return s<rangeA.e&&e>rangeA.s}).sort((x,y)=>minutesOf(x.start_time)-minutesOf(y.start_time)||Number(x.id)-Number(y.id)),col=Math.max(0,overlaps.findIndex(x=>String(x.id)===String(a.id))),cols=Math.max(1,overlaps.length),left=(col/cols)*100,width=100/cols;return `<button type="button" draggable="true" class="gcal-timed-event ${calendarEventClass(a)}" data-event-id="${a.id}" style="top:${p.top}%;height:${p.height}%;left:calc(${left}% + 3px);width:calc(${width}% - 6px);right:auto"><strong>${esc(a.title||'Appuntamento')}</strong><span>${esc(String(a.start_time||'').slice(0,5))}${a.end_time?`–${esc(String(a.end_time).slice(0,5))}`:''}</span><small>${esc(a.client_name||a.lead_name||a.location||'')}</small></button>`}).join('');
     const slots=hours.slice(0,-1).map((h,i)=>`<div class="gcal-hour-slot" data-date="${key}" data-time="${String(h).padStart(2,'0')}:00" style="top:${(i/totalHours)*100}%;height:${100/totalHours}%"></div>`).join('');
     const now=new Date(),nowKey=isoDateLocal(now),mins=now.getHours()*60+now.getMinutes();
     const line=key===nowKey&&mins>=startHour*60&&mins<=endHour*60?`<div class="gcal-now-line" style="top:${((mins-startHour*60)/((endHour-startHour)*60))*100}%"></div>`:'';
@@ -95,8 +95,23 @@ async function appointmentsPage(anchor=state.appointmentAnchor||today()){
     $$('.editAppointment,.gcal-event,.gcal-timed-event').forEach(b=>b.onclick=e=>{e.stopPropagation();appointmentForm(items.find(x=>String(x.id)===String(b.dataset.id||b.dataset.eventId)))});
     $$('.gcal-month-cell').forEach(c=>c.addEventListener('dblclick',e=>{if(e.target.closest('[data-event-id]'))return;appointmentForm({appointment_date:c.dataset.date})}));
     $$('.gcal-hour-slot').forEach(s=>s.addEventListener('dblclick',()=>appointmentForm({appointment_date:s.dataset.date,start_time:s.dataset.time,end_time:addHour(s.dataset.time)})));
-    $$('.gcal-more').forEach(b=>b.onclick=e=>{e.stopPropagation();state.appointmentView='day';appointmentsPage(b.dataset.date)});
+    $('.gcal-more').forEach(b=>b.onclick=e=>{e.stopPropagation();state.appointmentView='day';appointmentsPage(b.dataset.date)});
+    $('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.dataset.eventId);el.classList.add('dragging')}));
+    $('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragend',()=>el.classList.remove('dragging')));
+    $('.gcal-month-cell,.gcal-hour-slot').forEach(zone=>{zone.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('drop-target')});zone.addEventListener('dragleave',()=>zone.classList.remove('drop-target'));zone.addEventListener('drop',async e=>{e.preventDefault();zone.classList.remove('drop-target');const id=Number(e.dataTransfer.getData('text/plain')),a=items.find(x=>Number(x.id)===id);if(!a)return;await moveCalendarAppointment(a,zone.dataset.date,zone.dataset.time||null)})});
   }catch(e){pageLoadError('Calendario',e)}
+}
+
+async function moveCalendarAppointment(item,date,time=null){
+  const payload={...item,appointment_date:date};
+  delete payload.id;delete payload.client_name;delete payload.client_status;delete payload.lead_name;delete payload.lead_stage;delete payload.created_at;delete payload.updated_at;
+  if(time){
+    const oldStart=minutesOf(item.start_time,9*60),oldEnd=minutesOf(item.end_time,oldStart+60),duration=Math.max(30,oldEnd-oldStart),newStart=minutesOf(time,9*60),newEnd=Math.min(23*60+59,newStart+duration);
+    payload.start_time=`${String(Math.floor(newStart/60)).padStart(2,'0')}:${String(newStart%60).padStart(2,'0')}`;
+    payload.end_time=`${String(Math.floor(newEnd/60)).padStart(2,'0')}:${String(newEnd%60).padStart(2,'0')}`;
+  }
+  try{await api('/api/data/appointments/'+item.id,{method:'PUT',body:JSON.stringify(payload)});clearApiCache();toast('Appuntamento spostato');appointmentsPage(date)}
+  catch(e){toast(e.message)}
 }
 
 function addHour(v){const [h,m]=String(v||'09:00').split(':').map(Number);return `${String(Math.min(23,h+1)).padStart(2,'0')}:${String(m||0).padStart(2,'0')}`}
