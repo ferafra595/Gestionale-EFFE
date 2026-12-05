@@ -13,6 +13,7 @@ function paymentStatus(due,today){return due<today?'Scaduto':'Da pagare'}
 export async function onRequestPost({env}){
   const db=env.DB;
   if(!db)return Response.json({error:'Binding D1 DB mancante'},{status:500});
+  try{
 
   const nowPeriod=currentPeriod(),today=new Date().toISOString().slice(0,10);
   const clients=(await db.prepare(`
@@ -186,4 +187,8 @@ export async function onRequestPost({env}){
   await db.prepare(`UPDATE payments SET status='Scaduto' WHERE status='Da pagare' AND due_date IS NOT NULL AND due_date<?`).bind(today).run();
 
   return Response.json({ok:true,current_period:nowPeriod,payments_created:created,payments_updated:updated,payments_removed:removed,mode:'service-aware'});
+  }catch(e){
+    console.error('payments sync failed',e);
+    return Response.json({error:'Sync pagamenti fallito: '+String(e?.message||e)},{status:500});
+  }
 }
