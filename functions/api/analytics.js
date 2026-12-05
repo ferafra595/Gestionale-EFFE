@@ -177,10 +177,12 @@ export async function onRequestGet({env}){
   const cashIncomeMonth=transactions.filter(x=>x.direction==='Entrata'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
   const cashExpenseMonth=transactions.filter(x=>x.direction==='Uscita'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
 
+  const activeClientIds=new Set(activeStats.map(x=>String(x.id)));
   const dataQuality={
-    activeWithoutServices:clients.filter(c=>c.status==='Attivo'&&!services.some(s=>String(s.client_id)===String(c.id)&&s.billing_type)).length,
-    recurringWithoutStart:services.filter(s=>isRecurring(s)&&activeService(s)&&!s.start_date).length,
-    servicesWithoutPrice:services.filter(s=>s.billing_type&&amountOf(s)<=0&&!isCancelled(s.status)).length
+    legacyActiveClients:clients.filter(c=>c.status==='Attivo'&&!services.some(s=>String(s.client_id)===String(c.id)&&s.billing_type)).length,
+    recurringWithoutStart:services.filter(s=>activeClientIds.has(String(s.client_id))&&isRecurring(s)&&activeService(s)&&!s.start_date).length,
+    servicesWithoutPrice:services.filter(s=>activeClientIds.has(String(s.client_id))&&s.billing_type&&amountOf(s)<=0&&!isCancelled(s.status)).length,
+    orphanServicePayments:payments.filter(p=>p.client_service_id&&!services.some(s=>String(s.id)===String(p.client_service_id))).length
   };
 
   return Response.json({
