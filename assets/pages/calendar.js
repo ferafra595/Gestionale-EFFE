@@ -72,7 +72,7 @@ function calendarTimeGrid(items,anchor,view){
     const line=key===nowKey&&mins>=startHour*60&&mins<=endHour*60?`<div class="gcal-now-line" style="top:${((mins-startHour*60)/((endHour-startHour)*60))*100}%"></div>`:'';
     return `<div class="gcal-time-column" data-date="${key}">${slots}${blocks}${line}</div>`;
   }).join('');
-  return `<div class="gcal-time-wrap"><div class="gcal-time-head"><div class="gcal-time-corner"></div>${dayHeads}</div><div class="gcal-time-body"><div class="gcal-hours">${hours.slice(0,-1).map(h=>`<div>${timeLabel(h*60)}</div>`).join('')}</div><div class="gcal-time-columns ${view==='day'?'single':''}">${cols}</div></div></div>`;
+  return `<div class="gcal-time-wrap"><div class="gcal-time-head ${view==='day'?'single':''}"><div class="gcal-time-corner"></div>${dayHeads}</div><div class="gcal-time-body"><div class="gcal-hours">${hours.slice(0,-1).map(h=>`<div>${timeLabel(h*60)}</div>`).join('')}</div><div class="gcal-time-columns ${view==='day'?'single':''}">${cols}</div></div></div>`;
 }
 
 async function appointmentsPage(anchor=state.appointmentAnchor||today()){
@@ -115,9 +115,12 @@ async function appointmentForm(item={}){
     if(contact.startsWith('lead:'))payload.lead_id=Number(contact.split(':')[1]);
     if(!payload.title||!payload.appointment_date)return toast('Titolo e data sono obbligatori.');
     await api('/api/data/appointments'+(item.id?'/'+item.id:''),{method:item.id?'PUT':'POST',body:JSON.stringify(payload)});
-    closeModal();clearApiCache();appointmentsPage(payload.appointment_date);toast('Appuntamento salvato');
+    closeModal();clearApiCache();toast('Appuntamento salvato');
+    if(state.page==='clients'&&payload.client_id)return clientProfile(Number(payload.client_id));
+    if(state.page==='leads'&&payload.lead_id)return leadProfile(Number(payload.lead_id));
+    appointmentsPage(payload.appointment_date);
   },extra);
-  if(item.id)$('#deleteAppointment').onclick=async()=>{if(!confirm('Eliminare questo appuntamento?'))return;await api('/api/data/appointments/'+item.id,{method:'DELETE'});closeModal();clearApiCache();appointmentsPage(item.appointment_date||today());toast('Appuntamento eliminato')};
+  if(item.id)$('#deleteAppointment').onclick=async()=>{if(!confirm('Eliminare questo appuntamento?'))return;await api('/api/data/appointments/'+item.id,{method:'DELETE'});closeModal();clearApiCache();toast('Appuntamento eliminato');if(state.page==='clients'&&item.client_id)return clientProfile(Number(item.client_id));if(state.page==='leads'&&item.lead_id)return leadProfile(Number(item.lead_id));appointmentsPage(item.appointment_date||today())};
 }
 
 async function sendAppointmentWhatsapp(){try{const d=await api('/api/appointments/whatsapp',{method:'POST'});if(d.sent){toast('Riepilogo WhatsApp inviato');return}if(d.link){window.open(d.link,'_blank','noopener');return}toast(d.error||'Impossibile preparare WhatsApp')}catch(e){toast(e.message)}}
