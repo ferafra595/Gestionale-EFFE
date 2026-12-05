@@ -105,7 +105,7 @@ async function clientProfile(id){
     $('#clientNewQuote').onclick=()=>{window.effeQuoteContext={client_id:c.id};navigate('quotes')};
     $('#clientOpenPayments').onclick=()=>navigate('payments');
     $('#clientOpenReports').onclick=()=>navigate('reports');
-    qsa('.toggleClientService').forEach(b=>b.onclick=async()=>{const next=b.dataset.next;try{await api('/api/data/client_services/'+b.dataset.id,{method:'PUT',body:JSON.stringify({status:next})});await syncPayments(true);await loadClients();toast(next==='Sospeso'?'Servizio messo in pausa':'Servizio riattivato');clientProfile(c.id)}catch(err){toast(err.message)}});
+    qsa('.toggleClientService').forEach(b=>b.onclick=async()=>{const next=b.dataset.next;try{const payload={status:next};if(next==='Attivo')payload.billing_restart_date=today();await api('/api/data/client_services/'+b.dataset.id,{method:'PUT',body:JSON.stringify(payload)});await syncPayments(true);await loadClients();toast(next==='Sospeso'?'Servizio messo in pausa. Nessuna nuova rata finché non lo riattivi.':'Servizio riattivato. La fatturazione riparte dal mese corrente.');clientProfile(c.id)}catch(err){toast(err.message)}});
     qsa('.editClientService').forEach(b=>b.onclick=()=>clientServiceForm(c,(d.services||[]).find(x=>String(x.id)===String(b.dataset.id)),d.services||[]));
     qsa('.deleteClientService').forEach(b=>b.onclick=async()=>{if(!confirm('Rimuovere questo servizio? Le rate aperte non incassate verranno eliminate; lo storico incassato resta conservato.'))return;await api('/api/data/client_services/'+b.dataset.id,{method:'DELETE'});await syncPayments(true);await loadClients();toast('Servizio rimosso');clientProfile(c.id)});
     qsa('.openClientQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
@@ -146,6 +146,7 @@ async function clientServiceForm(client,item=null,currentServices=[]){
     const data=Object.fromEntries(new FormData($('#clientServiceFormV32')).entries());
     data.client_id=client.id;data.quantity=Math.max(1,Number(data.quantity||1));data.price=Math.max(0,Number(data.price||0));data.billing_day=Math.min(31,Math.max(1,Number(data.billing_day||30)));data.auto_billing=Number(data.auto_billing||0);
     if(data.billing_type==='Progetto'){data.recurrence=null;data.end_date=null;data.period='once'}else{data.due_date=null;data.period=({Mensile:'month',Trimestrale:'quarter',Semestrale:'semester',Annuale:'year'})[data.recurrence]||'month'};
+    if(item?.status==='Sospeso'&&data.status==='Attivo')data.billing_restart_date=today();
     const selected=catalog.find(s=>String(s.id)===String(data.service_id)),name=(data.custom_name||selected?.name||'').toLowerCase();
     if(/social/.test(name)||/social/.test(String(selected?.category||'').toLowerCase())){
       data.notes=JSON.stringify({kind:'social_package',posts:Math.max(0,Number($('#svcPosts').value||0)),reels:Math.max(0,Number($('#svcReels').value||0)),stories:Math.max(0,Number($('#svcStories').value||0)),user_notes:data.notes||''});
