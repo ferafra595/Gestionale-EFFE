@@ -30,7 +30,6 @@ export async function onRequestPost({env}){
       ['billing_type','TEXT'],['recurrence','TEXT'],['start_date','TEXT'],['end_date','TEXT'],
       ['due_date','TEXT'],['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT']
     ]));
-    added.push(...await addMissing(db,'appointments', [['lead_id','INTEGER']]));
     added.push(...await addMissing(db,'quotes', [['quote_number','TEXT'],['template',"TEXT DEFAULT 'premium'"],['client_snapshot_json','TEXT'],['totals_json','TEXT'],['notes','TEXT'],['lead_id','INTEGER'],['sent_at','TEXT'],['accepted_at','TEXT'],['rejected_at','TEXT'],['acceptance_notes','TEXT']]));
 
     // Migrazione morbida: conserva i dati vecchi solo se i nuovi campi sono vuoti.
@@ -70,6 +69,7 @@ export async function onRequestPost({env}){
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY(client_id) REFERENCES clients(id) ON DELETE SET NULL
     )`).run();
+    added.push(...await addMissing(db,'appointments', [['lead_id','INTEGER']]));
 
     const indexes=[
       `CREATE INDEX IF NOT EXISTS idx_clients_status ON clients(status)`,
