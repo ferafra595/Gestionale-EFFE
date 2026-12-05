@@ -550,7 +550,7 @@ async function analyticsPage(){
     const d=await api('/api/analytics');
     const all=d.clientStats||[],active=all.filter(x=>x.status==='Attivo'),ordered=[...active,...all.filter(x=>x.status!=='Attivo')];
     const first=ordered[0];
-    const dq=d.dataQuality||{},qualityIssues=Number(dq.activeWithoutServices||0)+Number(dq.recurringWithoutStart||0)+Number(dq.servicesWithoutPrice||0);
+    const dq=d.dataQuality||{},qualityIssues=Number(dq.legacyActiveClients||0)+Number(dq.recurringWithoutStart||0)+Number(dq.servicesWithoutPrice||0)+Number(dq.orphanServicePayments||0);
 
     $('#content').innerHTML=`<div class="page-head analytics-page-head"><div><h1>Statistiche</h1><p>Numeri economici costruiti da servizi, rate, acconti, transazioni e fatture. Competenza e cassa sono tenute separate.</p></div><div class="client-stat-select"><label>Cliente</label><select class="select" id="analyticsClient">${ordered.map(c=>`<option value="${c.id}" ${String(c.id)===String(first?.id)?'selected':''}>${esc(c.name)} · ${esc(c.status||'—')}</option>`).join('')}</select></div></div>
 
@@ -567,7 +567,7 @@ async function analyticsPage(){
 
     <div class="grid two-col analytics-agency-row">
       <section class="card"><div class="section-title"><div><h2>Proiezione agenzia</h2><span>Solo clienti attivi</span></div></div><div class="analytics-reconcile"><div><span>Prossimi 12 mesi</span><b>${fmtEUR(d.forecast12)}</b></div><div><span>Fino al 31/12</span><b>${fmtEUR(d.forecastYearEnd)}</b></div><div><span>Entrate registrate totali</span><b>${fmtEUR(d.actualIncome)}</b></div><div><span>Netto registrato totale</span><b>${fmtEUR(d.actualNet)}</b></div></div></section>
-      <section class="card"><div class="section-title"><div><h2>Qualità dati</h2><span>${qualityIssues?qualityIssues+' elementi da sistemare':'Dati principali completi'}</span></div></div><div class="analytics-quality ${qualityIssues?'has-issues':'ok'}"><div><span>Clienti attivi senza servizi configurati</span><b>${dq.activeWithoutServices||0}</b></div><div><span>Ricorrenti senza data inizio</span><b>${dq.recurringWithoutStart||0}</b></div><div><span>Servizi senza prezzo</span><b>${dq.servicesWithoutPrice||0}</b></div></div><div class="small muted" style="margin-top:12px">Se questi contatori sono a zero, le proiezioni sono alimentate da dati strutturati completi.</div></section>
+      <section class="card"><div class="section-title"><div><h2>Qualità dati</h2><span>${qualityIssues?qualityIssues+' elementi da sistemare':'Dati principali completi'}</span></div></div><div class="analytics-quality ${qualityIssues?'has-issues':'ok'}"><div><span>Clienti attivi ancora su canone legacy</span><b>${dq.legacyActiveClients||0}</b></div><div><span>Ricorrenti senza data inizio</span><b>${dq.recurringWithoutStart||0}</b></div><div><span>Servizi senza prezzo</span><b>${dq.servicesWithoutPrice||0}</b></div><div><span>Pagamenti con servizio mancante</span><b>${dq.orphanServicePayments||0}</b></div></div><div class="small muted" style="margin-top:12px">Se questi contatori sono a zero, le proiezioni sono alimentate da dati strutturati completi.</div></section>
     </div>
 
     <div class="client-switcher analytics-client-switcher">${ordered.map(c=>`<button class="client-chip ${String(c.id)===String(first?.id)?'active':''}" data-client="${c.id}"><span>${esc(c.name)}</span><b>${fmtEUR(c.currentMRR)} MRR · ${fmtEUR(c.paymentsPending)} aperti</b></button>`).join('')}</div>
