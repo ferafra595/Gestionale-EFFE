@@ -76,6 +76,10 @@ async function clientProfile(id){
     const paymentRows=(d.payments||[]).slice(0,20).map(p=>`<tr><td>${p.service_name?esc(p.service_name):'<span class="muted">Generale</span>'}</td><td>${fmtDate(p.due_date)}</td><td>${fmtEUR(p.amount)}</td><td>${statusBadge(p.status)}</td><td>${fmtEUR(p.paid_amount||0)}</td><td><strong>${fmtEUR(p.residual_amount||0)}</strong></td></tr>`).join('');
     const quoteRows=(d.quotes||[]).slice(0,8).map(q=>`<button class="client-history-row openClientQuote" data-id="${q.id}"><span><strong>${esc(q.quote_number||q.title||'Preventivo')}</strong><small>${fmtDate(q.issue_date)} · ${esc(q.status||'Bozza')}</small></span><b>${fmtEUR(q.total||0)}</b></button>`).join('');
     const appointmentRows=(d.appointments||[]).slice(0,8).map(a=>`<button class="client-history-row openClientAppointment" data-id="${a.id}"><span><strong>${esc(a.title||'Appuntamento')}</strong><small>${fmtDate(a.appointment_date)} · ${esc(String(a.start_time||'').slice(0,5))}</small></span><span class="badge info">${esc(a.type||'Altro')}</span></button>`).join('');
+    const invoiceRows=(d.invoices||[]).slice(0,6).map(x=>`<div class="client-history-row"><span><strong>${esc(x.number||'Fattura')}</strong><small>${fmtDate(x.issue_date)} · ${esc(x.status||'')}</small></span><span><b>${fmtEUR(x.total||0)}</b> <button class="btn btn-ghost editClientInvoice" data-id="${x.id}">Modifica</button></span></div>`).join('');
+    const contractRows=(d.contracts||[]).slice(0,6).map(x=>`<div class="client-history-row"><span><strong>${esc(x.title||'Contratto')}</strong><small>${fmtDate(x.start_date)}${x.end_date?` → ${fmtDate(x.end_date)}`:''}</small></span><span>${statusBadge(x.status)} <button class="btn btn-ghost editClientContract" data-id="${x.id}">Modifica</button></span></div>`).join('');
+    const reportRows=(d.reports||[]).slice(0,6).map(x=>`<div class="client-history-row"><span><strong>${esc(x.title||'Report')}</strong><small>${esc(x.period||'')}</small></span><button class="btn btn-ghost editClientReport" data-id="${x.id}">Modifica</button></div>`).join('');
+    const documentRows=(d.documents||[]).slice(0,6).map(x=>`<div class="client-history-row"><span><strong>${esc(x.name||'Documento')}</strong><small>${esc(x.category||'Altro')} · ${fmtDate(x.created_date)}</small></span><span class="badge info">File</span></div>`).join('');
 
     $('#content').innerHTML=`<div class="page-head client-profile-head"><div><button class="btn btn-ghost" id="backClients">← Clienti</button><div class="eyebrow">SCHEDA CLIENTE</div><h1>${esc(c.name)}</h1><p>${esc(c.contact_name||'')}${c.email?` · ${esc(c.email)}`:''}${c.phone?` · ${esc(c.phone)}`:''}</p></div><div class="page-head-actions"><button class="btn btn-ghost" id="editClientProfile">Modifica anagrafica</button><button class="btn btn-primary" id="addClientService">＋ Servizio</button></div></div>
     <div class="grid grid-kpi client-profile-kpis">${kpi('Incassato',fmtEUR(s.income||0),'Entrate attribuite')}${kpi('Da incassare',fmtEUR(s.open||0),'Residui aperti')}${kpi('Scaduto',fmtEUR(s.overdue||0),'Da recuperare')}${kpi('MRR equivalente',fmtEUR(c.monthly_value||0),'Servizi ricorrenti')}${kpi('Servizi attivi',s.active_services||0,'Ricorrenti + progetti')}${kpi('Netto cliente',fmtEUR(s.net||0),'Entrate − uscite')}</div>
@@ -88,6 +92,9 @@ async function clientProfile(id){
     <section class="card" style="margin-top:16px"><div class="section-title"><div><h2>Servizi e pacchetti</h2><span>Ogni servizio ha prezzo, natura e pagamenti indipendenti</span></div><button class="btn btn-primary" id="addClientService2">＋ Aggiungi servizio</button></div><div class="client-services-list">${serviceRows||'<div class="empty">Nessun servizio configurato. Aggiungi Social, Sito Web o qualsiasi altro servizio.</div>'}</div></section>
     <section class="card" style="margin-top:16px"><div class="section-title"><div><h2>Pagamenti</h2><span>Ultime 20 rate collegate al cliente</span></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Servizio</th><th>Scadenza</th><th>Importo</th><th>Stato</th><th>Incassato</th><th>Residuo</th></tr></thead><tbody>${paymentRows||'<tr><td colspan="6" class="empty">Nessun pagamento.</td></tr>'}</tbody></table></div></section>
     <div class="grid two-col" style="margin-top:16px"><section class="card"><div class="section-title"><div><h2>Preventivi</h2><span>Storico commerciale</span></div></div><div class="client-history-list">${quoteRows||'<div class="empty">Nessun preventivo.</div>'}</div></section><section class="card"><div class="section-title"><div><h2>Appuntamenti</h2><span>Ultimi appuntamenti</span></div></div><div class="client-history-list">${appointmentRows||'<div class="empty">Nessun appuntamento.</div>'}</div></section></div>
+    <section class="card" style="margin-top:16px"><div class="section-title"><div><h2>Amministrazione e archivio</h2><span>Fatture, contratti, report e documenti del cliente</span></div><div class="page-head-actions"><button class="btn btn-ghost" id="newClientInvoice">＋ Fattura</button><button class="btn btn-ghost" id="newClientContract">＋ Contratto</button><button class="btn btn-ghost" id="newClientReport">＋ Report</button></div></div>
+      <div class="grid two-col client-admin-grid"><div><h3 class="client-subtitle">Fatture</h3><div class="client-history-list">${invoiceRows||'<div class="empty compact">Nessuna fattura.</div>'}</div></div><div><h3 class="client-subtitle">Contratti</h3><div class="client-history-list">${contractRows||'<div class="empty compact">Nessun contratto.</div>'}</div></div><div><h3 class="client-subtitle">Report</h3><div class="client-history-list">${reportRows||'<div class="empty compact">Nessun report.</div>'}</div></div><div><div class="client-subtitle-row"><h3 class="client-subtitle">Documenti</h3><button class="btn btn-ghost" id="openClientDocuments">Gestisci</button></div><div class="client-history-list">${documentRows||'<div class="empty compact">Nessun documento.</div>'}</div></div></div>
+    </section>
     <div class="client-danger-zone"><button class="btn btn-danger" id="deleteClientProfile">Elimina cliente</button></div>`;
 
     $('#backClients').onclick=()=>clientsPage();
@@ -100,7 +107,14 @@ async function clientProfile(id){
     $$('.editClientService').forEach(b=>b.onclick=()=>clientServiceForm(c,(d.services||[]).find(x=>String(x.id)===String(b.dataset.id)),d.services||[]));
     $$('.deleteClientService').forEach(b=>b.onclick=async()=>{if(!confirm('Rimuovere questo servizio? Le rate aperte non incassate verranno eliminate; lo storico incassato resta conservato.'))return;await api('/api/data/client_services/'+b.dataset.id,{method:'DELETE'});await syncPayments(true);await loadClients();toast('Servizio rimosso');clientProfile(c.id)});
     $('.openClientQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
-    $$('.openClientAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
+    $('.openClientAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
+    $('#newClientInvoice').onclick=()=>clientLinkedEntityForm(meta.invoices,null,c.id);
+    $('#newClientContract').onclick=()=>clientLinkedEntityForm(meta.contracts,null,c.id);
+    $('#newClientReport').onclick=()=>clientLinkedEntityForm(meta.reports,null,c.id);
+    $('.editClientInvoice').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.invoices,(d.invoices||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
+    $('.editClientContract').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.contracts,(d.contracts||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
+    $('.editClientReport').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.reports,(d.reports||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
+    $('#openClientDocuments').onclick=()=>navigate('documents');
     $('#deleteClientProfile').onclick=async()=>{if(!confirm('Eliminare definitivamente questo cliente? Questa azione può scollegare lo storico collegato.'))return;if(!confirm('Conferma finale: eliminare '+c.name+'?'))return;await api('/api/data/clients/'+c.id,{method:'DELETE'});await loadClients();toast('Cliente eliminato');clientsPage()};
   }catch(e){pageLoadError('Scheda cliente',e)}
 }
@@ -155,4 +169,18 @@ async function clientServiceForm(client,item=null,currentServices=[]){
     $('.socialFields',form).style.display=/social/i.test(nm)?'block':'none';
   };
   type.onchange=refresh;catalogSelect.onchange=refresh;refresh();
+}
+
+
+function clientLinkedEntityForm(m,item=null,clientId){
+  const current=item||{client_id:clientId};
+  const fields=m.fields.map(([name,label,type,wide])=>fieldHtml(name,label,type,current[name]??(name==='client_id'?clientId:''),wide)).join('');
+  modal(`${item?.id?'Modifica':'Nuovo'} — ${m.title}`,`<form id="clientLinkedForm"><div class="form-grid">${fields}</div></form>`,async()=>{
+    const data=Object.fromEntries(new FormData($('#clientLinkedForm')).entries());data.client_id=clientId;Object.keys(data).forEach(k=>data[k]===''&&(data[k]=null));
+    try{
+      if(item?.id)await api('/api/data/'+m.entity+'/'+item.id,{method:'PUT',body:JSON.stringify(data)});
+      else await api('/api/data/'+m.entity,{method:'POST',body:JSON.stringify(data)});
+      closeModal();clearApiCache();toast('Salvato');clientProfile(clientId);
+    }catch(e){toast(e.message)}
+  });
 }
