@@ -19,7 +19,9 @@ export async function onRequestPost({env}){
     const added=[];
     added.push(...await addMissing(db,'clients',[
       ['auto_billing','INTEGER DEFAULT 1'],['billing_day','INTEGER DEFAULT 30'],
-      ['package_start_date','TEXT'],['package_end_date','TEXT']
+      ['start_date','TEXT'],['end_date','TEXT'],
+      ['package_start_date','TEXT'],['package_end_date','TEXT'],
+      ['created_at','TEXT'],['updated_at','TEXT']
     ]));
     added.push(...await addMissing(db,'leads', [['converted_client_id','INTEGER'],['address','TEXT'],['vat','TEXT']]));
     added.push(...await addMissing(db,'payments', [['period','TEXT'],['auto_generated','INTEGER DEFAULT 0'],['client_service_id','INTEGER']]));
@@ -40,6 +42,7 @@ export async function onRequestPost({env}){
     await db.prepare(`UPDATE clients SET billing_day=30 WHERE billing_day IS NULL OR billing_day<1 OR billing_day>31`).run();
     await db.prepare(`UPDATE subscriptions SET start_date=COALESCE(start_date,renewal_date,date(created_at)) WHERE start_date IS NULL`).run();
     await db.prepare(`UPDATE subscriptions SET auto_expense=1 WHERE auto_expense IS NULL`).run();
+    await db.prepare(`UPDATE clients SET package_start_date=COALESCE(package_start_date,start_date),package_end_date=COALESCE(package_end_date,end_date),created_at=COALESCE(created_at,CURRENT_TIMESTAMP),updated_at=COALESCE(updated_at,CURRENT_TIMESTAMP)`).run();
     await db.prepare(`UPDATE client_services SET created_at=COALESCE(created_at,CURRENT_TIMESTAMP),updated_at=COALESCE(updated_at,CURRENT_TIMESTAMP)`).run();
 
     await db.prepare(`CREATE TABLE IF NOT EXISTS payment_receipts(
