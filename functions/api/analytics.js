@@ -2,8 +2,18 @@ function socialBundle(row){try{const n=JSON.parse(row?.notes||'{}');if(n.kind===
 const n=v=>Number(v||0),today=()=>new Date().toISOString().slice(0,10);
 function monthCountBetween(start,end){if(!start||!end||start>end)return 0;const sd=new Date(start+'T00:00:00'),ed=new Date(end+'T00:00:00');return Math.max(0,(ed.getFullYear()-sd.getFullYear())*12+ed.getMonth()-sd.getMonth()+1)}
 function normalizePeriod(v){return String(v||'').trim().toLowerCase()}
-function isOneTimeService(row){const p=normalizePeriod(row?.period);return ['once','one-time','one time','una tantum','progetto','project','singolo','single'].includes(p)}
+function isOneTimeService(row){if(/progetto|una tantum/i.test(String(row?.billing_type||'')))return true;const p=normalizePeriod(row?.period);return ['once','one-time','one time','una tantum','progetto','project','singolo','single'].includes(p)}
 function isCancelled(v){return /annull|cancel|perso/i.test(String(v||''))}
+function activeConfiguredService(row){return row?.billing_type&&!/terminat|annull|sospes|inattiv/i.test(String(row?.status||'Attivo'))}
+function recurringService(row){return String(row?.billing_type||'').toLowerCase()==='ricorrente'&&activeConfiguredService(row)}
+function recurringMonthlyEquivalent(row){
+  if(!recurringService(row))return 0;
+  const amount=n(row.price)*Math.max(1,n(row.quantity)||1),r=String(row.recurrence||'Mensile').toLowerCase();
+  return r==='trimestrale'?amount/3:r==='semestrale'?amount/6:r==='annuale'?amount/12:amount;
+}
+function minDate(values){const v=values.filter(Boolean).sort();return v[0]||''}
+function maxDate(values){const v=values.filter(Boolean).sort();return v.at(-1)||''}
+
 function recurringMonthsToYearEnd(start,end){
   if(!start)return 0;
   const y=new Date().getFullYear(),ys=`${y}-01-01`,ye=`${y}-12-31`;
@@ -40,36 +50,43 @@ export async function onRequestGet({env}){
     return {paid,residual:Math.max(0,total-paid)};
   };
   const clientStats=clients.map(c=>{
-    const cid=String(c.id),sv=services.filter(x=>String(x.client_id)===cid),social=socialBundle(sv.find(socialBundle))||{posts:0,reels:0,stories:0},inv=invoices.filter(x=>String(x.client_id)===cid),pp=payments.filter(x=>String(x.client_id)===cid),tx=transactions.filter(x=>String(x.client_id)===cid),ct=contracts.filter(x=>String(x.client_id)===cid&&x.end_date).sort((a,b)=>String(a.end_date).localeCompare(String(b.end_date)))[0];
+    const cid=String(c.id),sv=services.filter(x=>String(x.client_id)===cid),configured=sv.filter(x=>x.billing_type),serviceAware=configured.length>0,recurringRows=sv.filter(recurringService),social=socialBundle(sv.find(socialBundle))||{posts:0,reels:0,stories:0},inv=invoices.filter(x=>String(x.client_id)===cid),pp=payments.filter(x=>String(x.client_id)===cid),tx=transactions.filter(x=>String(x.client_id)===cid),ct=contracts.filter(x=>String(x.client_id)===cid&&x.end_date).sort((a,b)=>String(a.end_date).localeCompare(String(b.end_date)))[0];
     const clientProjects=projects.filter(x=>String(x.client_id)===cid&&!isCancelled(x.status));
     const oneTimeServices=sv.filter(isOneTimeService);
     const oneTimeServicesValue=oneTimeServices.reduce((s,x)=>s+n(x.price)*Math.max(1,n(x.quantity)||1),0);
     const projectValue=clientProjects.reduce((s,x)=>s+n(x.value),0);
     const oneTimeValue=oneTimeServicesValue+projectValue;
-    const income=tx.filter(x=>x.direction==='Entrata').reduce((s,x)=>s+n(x.amount),0),expense=tx.filter(x=>x.direction==='Uscita').reduce((s,x)=>s+n(x.amount),0),pkgStart=c.package_start_date||'',pkgEnd=c.package_end_date||'';
+    const income=tx.filter(x=>x.direction==='Entrata').reduce((s,x)=>s+n(x.amount),0),expense=tx.filter(x=>x.direction==='Uscita').reduce((s,x)=>s+n(x.amount),0),pkgStart=serviceAware?minDate(configured.map(x=>x.start_date)):c.package_start_date||'',pkgEnd=serviceAware?maxDate(configured.map(x=>x.end_date)):c.package_end_date||'';
     // Valore 12 mesi: ogni canone mensile viene annualizzato per 12 mesi dalla sua partenza,
     // indipendentemente dal mese del calendario. I lavori una tantum entrano una sola volta.
-    const recurring12=n(c.monthly_value)*12;
+    const recurringMonthly=serviceAware?recurringRows.reduce((s,x)=>s+recurringMonthlyEquivalent(x),0):n(c.monthly_value);
+    const recurring12=recurringMonthly*12;
     const twelveMonthValue=recurring12+oneTimeValue;
     // Valore fino al 31/12: solo le mensilità che ricadono nell'anno corrente,
     // dalla data di inizio del pacchetto (o dal 1/1 se iniziato prima), rispettando un'eventuale fine anticipata.
     const monthsToYearEnd=recurringMonthsToYearEnd(pkgStart,pkgEnd);
-    const recurringToYearEnd=n(c.monthly_value)*Math.max(0,monthsToYearEnd-pausedRows.filter(p=>String(p.client_id)===cid).reduce((sum,p)=>{
-      const year=String(new Date().getFullYear()),start=String(pkgStart||'' ).slice(0,7),end=String(pkgEnd||'').slice(0,7)||year+'-12';
-      const a=[p.start_month,year+'-01',start].sort().at(-1),b=[p.end_month,year+'-12',end].sort()[0];
-      return sum+(a<=b?monthCountBetween(a+'-01',b+'-01'):0)
-    },0));
+    const pauseMonthsFor=(startDate,endDate)=>{
+      const year=String(new Date().getFullYear()),start=String(startDate||year+'-01-01').slice(0,7),end=String(endDate||year+'-12-31').slice(0,7);
+      return pausedRows.filter(p=>String(p.client_id)===cid).reduce((sum,p)=>{
+        const a=[p.start_month,year+'-01',start].sort().at(-1),b=[p.end_month,year+'-12',end].sort()[0];
+        return sum+(a<=b?monthCountBetween(a+'-01',b+'-01'):0)
+      },0);
+    };
+    const recurringToYearEnd=serviceAware
+      ?recurringRows.reduce((sum,row)=>{const months=recurringMonthsToYearEnd(row.start_date||today(),row.end_date||'');return sum+recurringMonthlyEquivalent(row)*Math.max(0,months-pauseMonthsFor(row.start_date,row.end_date))},0)
+      :n(c.monthly_value)*Math.max(0,monthsToYearEnd-pauseMonthsFor(pkgStart,pkgEnd));
     // Una tantum: i servizi senza data propria usano la data inizio pacchetto; i progetti usano start_date/deadline/created_at.
     const oneTimeServicesThisYear=(pkgStart&&oneTimeFallsInCurrentYear(pkgStart))?oneTimeServicesValue:0;
     const projectsThisYear=clientProjects.filter(p=>oneTimeFallsInCurrentYear(p.start_date||p.deadline||p.created_at)).reduce((s,x)=>s+n(x.value),0);
     const yearEndValue=recurringToYearEnd+oneTimeServicesThisYear+projectsThisYear;
     const packageMonths=(pkgStart&&pkgEnd)?monthCountBetween(pkgStart,pkgEnd):(pkgStart?12:0);
-    const packageTotalValue=n(c.monthly_value)*packageMonths+oneTimeValue;
+    const recurringPackageValue=serviceAware?recurringRows.reduce((sum,row)=>{const months=row.start_date?(row.end_date?monthCountBetween(row.start_date,row.end_date):12):12;return sum+recurringMonthlyEquivalent(row)*months},0):n(c.monthly_value)*packageMonths;
+    const packageTotalValue=recurringPackageValue+oneTimeValue;
     const activeUntil=pkgEnd&&pkgEnd<today()?pkgEnd:today();
     const monthsActive=(pkgStart&&pkgStart<=activeUntil)?monthCountBetween(pkgStart,activeUntil):0;
     const avgActualMonthly=monthsActive?income/monthsActive:0;
     const monthly=[];for(let i=11;i>=0;i--){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);const mk=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`,mm=tx.filter(x=>String(x.date||'').slice(0,7)===mk);monthly.push({month:mk,revenue:mm.filter(x=>x.direction==='Entrata').reduce((s,x)=>s+n(x.amount),0),expense:mm.filter(x=>x.direction==='Uscita').reduce((s,x)=>s+n(x.amount),0)})}
-    return {id:c.id,name:c.name,status:c.status,pausedCurrentMonth:isPaused(c.id,thisMonth),relationship_type:c.relationship_type||'',packageStart:pkgStart,packageEnd:pkgEnd,monthlyValue:n(c.monthly_value),annualRecurring:twelveMonthValue,remainingYearValue:yearEndValue,fullYearValue:recurring12,oneTimeValue,projectValue,oneTimeServicesValue,packageMonths,packageTotalValue,monthsActive,avgActualMonthly,monthsToYearEnd,recurringToYearEnd,invoiceIssued:inv.reduce((s,x)=>s+n(x.total),0),invoicePaid:inv.filter(x=>/pagata/i.test(x.status||'')).reduce((s,x)=>s+n(x.total),0),invoiceOutstanding:inv.filter(x=>!/pagata|annullata/i.test(x.status||'')).reduce((s,x)=>s+n(x.total),0),paymentsPaid:pp.filter(x=>!isCancelled(x.status)).reduce((s,x)=>s+paymentProgress(x).paid,0),paymentsPending:pp.filter(x=>!/pagato|annull/i.test(x.status||'')).reduce((s,x)=>s+paymentProgress(x).residual,0),overduePayments:pp.filter(x=>!/pagato|annull/i.test(x.status||'')&&x.due_date&&x.due_date<today()).reduce((s,x)=>s+paymentProgress(x).residual,0),actualIncome:income,actualExpense:expense,netActual:income-expense,social:{...social,total:social.posts+social.reels+social.stories},contractEnd:ct?.end_date||'',services:sv.map(x=>x.custom_name||x.service_name||'Servizio').filter(Boolean),monthly};
+    return {id:c.id,name:c.name,status:c.status,pausedCurrentMonth:isPaused(c.id,thisMonth),relationship_type:c.relationship_type||'',packageStart:pkgStart,packageEnd:pkgEnd,monthlyValue:recurringMonthly,annualRecurring:twelveMonthValue,remainingYearValue:yearEndValue,fullYearValue:recurring12,oneTimeValue,projectValue,oneTimeServicesValue,packageMonths,packageTotalValue,monthsActive,avgActualMonthly,monthsToYearEnd,recurringToYearEnd,invoiceIssued:inv.reduce((s,x)=>s+n(x.total),0),invoicePaid:inv.filter(x=>/pagata/i.test(x.status||'')).reduce((s,x)=>s+n(x.total),0),invoiceOutstanding:inv.filter(x=>!/pagata|annullata/i.test(x.status||'')).reduce((s,x)=>s+n(x.total),0),paymentsPaid:pp.filter(x=>!isCancelled(x.status)).reduce((s,x)=>s+paymentProgress(x).paid,0),paymentsPending:pp.filter(x=>!/pagato|annull/i.test(x.status||'')).reduce((s,x)=>s+paymentProgress(x).residual,0),overduePayments:pp.filter(x=>!/pagato|annull/i.test(x.status||'')&&x.due_date&&x.due_date<today()).reduce((s,x)=>s+paymentProgress(x).residual,0),actualIncome:income,actualExpense:expense,netActual:income-expense,social:{...social,total:social.posts+social.reels+social.stories},contractEnd:ct?.end_date||'',services:sv.map(x=>x.custom_name||x.service_name||'Servizio').filter(Boolean),monthly};
   });
   const active=clients.filter(c=>c.status==='Attivo'),activeIds=new Set(active.map(c=>String(c.id))),agencyTx=transactions.filter(x=>!x.client_id||activeIds.has(String(x.client_id))),mrr=active.reduce((s,c)=>s+(isPaused(c.id,thisMonth)?0:n(c.monthly_value)),0),actualIncome=agencyTx.filter(x=>x.direction==='Entrata').reduce((s,x)=>s+n(x.amount),0),actualExpense=agencyTx.filter(x=>x.direction==='Uscita').reduce((s,x)=>s+n(x.amount),0),activeStats=clientStats.filter(c=>c.status==='Attivo');
   return Response.json({
