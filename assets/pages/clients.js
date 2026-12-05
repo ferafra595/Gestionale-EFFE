@@ -29,7 +29,7 @@ async function clientsPage(){
     $('#content').innerHTML=`<div class="page-head"><div><h1>Clienti</h1><p>Ogni cliente ha una scheda unica con anagrafica, servizi, pagamenti, preventivi, documenti e storico.</p></div><button class="btn btn-primary" id="newClient">＋ Nuovo cliente</button></div>
     <div class="card"><div class="table-wrap"><table class="table client-value-table"><thead><tr><th>Cliente</th><th>Stato</th><th>Servizi</th><th>MRR equivalente</th><th>Incassato</th><th>Da incassare</th><th>Azioni</th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">Nessun cliente.</td></tr>'}</tbody></table></div></div>`;
     $('#newClient').onclick=()=>clientAnagraphicForm(null);
-    $$('.openClientSheet').forEach(b=>b.onclick=()=>clientProfile(Number(b.dataset.id)));
+    qsa('.openClientSheet').forEach(b=>b.onclick=()=>clientProfile(Number(b.dataset.id)));
   }catch(e){pageLoadError('Clienti',e)}
 }
 
@@ -104,16 +104,16 @@ async function clientProfile(id){
     $('#clientNewQuote').onclick=()=>{window.effeQuoteContext={client_id:c.id};navigate('quotes')};
     $('#clientOpenPayments').onclick=()=>navigate('payments');
     $('#clientOpenReports').onclick=()=>navigate('reports');
-    $$('.editClientService').forEach(b=>b.onclick=()=>clientServiceForm(c,(d.services||[]).find(x=>String(x.id)===String(b.dataset.id)),d.services||[]));
-    $$('.deleteClientService').forEach(b=>b.onclick=async()=>{if(!confirm('Rimuovere questo servizio? Le rate aperte non incassate verranno eliminate; lo storico incassato resta conservato.'))return;await api('/api/data/client_services/'+b.dataset.id,{method:'DELETE'});await syncPayments(true);await loadClients();toast('Servizio rimosso');clientProfile(c.id)});
-    $$('.openClientQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
-    $$('.openClientAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
+    qsa('.editClientService').forEach(b=>b.onclick=()=>clientServiceForm(c,(d.services||[]).find(x=>String(x.id)===String(b.dataset.id)),d.services||[]));
+    qsa('.deleteClientService').forEach(b=>b.onclick=async()=>{if(!confirm('Rimuovere questo servizio? Le rate aperte non incassate verranno eliminate; lo storico incassato resta conservato.'))return;await api('/api/data/client_services/'+b.dataset.id,{method:'DELETE'});await syncPayments(true);await loadClients();toast('Servizio rimosso');clientProfile(c.id)});
+    qsa('.openClientQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
+    qsa('.openClientAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
     $('#newClientInvoice').onclick=()=>clientLinkedEntityForm(meta.invoices,null,c.id);
     $('#newClientContract').onclick=()=>clientLinkedEntityForm(meta.contracts,null,c.id);
     $('#newClientReport').onclick=()=>clientLinkedEntityForm(meta.reports,null,c.id);
-    $$('.editClientInvoice').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.invoices,(d.invoices||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
-    $$('.editClientContract').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.contracts,(d.contracts||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
-    $$('.editClientReport').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.reports,(d.reports||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
+    qsa('.editClientInvoice').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.invoices,(d.invoices||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
+    qsa('.editClientContract').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.contracts,(d.contracts||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
+    qsa('.editClientReport').forEach(b=>b.onclick=()=>clientLinkedEntityForm(meta.reports,(d.reports||[]).find(x=>String(x.id)===String(b.dataset.id)),c.id));
     $('#openClientDocuments').onclick=()=>navigate('documents');
     $('#deleteClientProfile').onclick=async()=>{if(!confirm('Eliminare definitivamente questo cliente? Questa azione può scollegare lo storico collegato.'))return;if(!confirm('Conferma finale: eliminare '+c.name+'?'))return;await api('/api/data/clients/'+c.id,{method:'DELETE'});await loadClients();toast('Cliente eliminato');clientsPage()};
   }catch(e){pageLoadError('Scheda cliente',e)}
@@ -163,8 +163,8 @@ async function clientServiceForm(client,item=null,currentServices=[]){
   const form=$('#clientServiceFormV32'),type=$('[name=billing_type]',form),catalogSelect=$('#serviceCatalog');
   const refresh=()=>{
     const project=type.value==='Progetto';
-    $$('.recurringField',form).forEach(x=>x.style.display=project?'none':'');
-    $$('.projectField',form).forEach(x=>x.style.display=project?'':'none');
+    qsa('.recurringField',form).forEach(x=>x.style.display=project?'none':'');
+    qsa('.projectField',form).forEach(x=>x.style.display=project?'':'none');
     const selected=catalog.find(s=>String(s.id)===String(catalogSelect.value)),nm=(selected?.name||item?.custom_name||'')+' '+(selected?.category||'');
     $('.socialFields',form).style.display=/social/i.test(nm)?'block':'none';
   };
