@@ -433,27 +433,154 @@ function reportEditor(item={}){
   const render=()=>{const el=$('#reportSocialRows');el.innerHTML=social.map((x,i)=>`<div class="report-social-row report-social-numeric"><div class="report-platform"><label>Profilo</label><select class="select" name="platform">${['Instagram','Facebook','TikTok','LinkedIn','YouTube','Google Business','Altro'].map(p=>`<option ${p===x.platform?'selected':''}>${p}</option>`).join('')}</select></div>${[['followers','Follower','1'],['follower_growth_pct','Crescita follower %','0.01'],['reach','Reach','1'],['views','Visualizzazioni','1'],['interactions','Interazioni','1'],['engagement_rate_pct','Engagement %','0.01'],['profile_visits','Visite profilo','1'],['clicks','Click','1'],['leads','Lead','1']].map(([k,l,step])=>`<div><label>${l}</label><input class="input" name="${k}" type="number" step="${step}" min="0" placeholder="0" value="${x[k]??''}"></div>`).join('')}<button type="button" class="xbtn removeReportSocial" data-i="${i}" title="Rimuovi profilo">×</button></div>`).join('');qsa('.removeReportSocial').forEach(b=>b.onclick=()=>{social.splice(Number(b.dataset.i),1);if(!social.length)social.push({platform:'Instagram'});render()})};
   render();$('#addReportSocial').onclick=()=>{social.push({platform:'Instagram'});render()};
 }
+function analyticsMonthLabel(period){
+  if(!period)return '—';
+  const [y,m]=String(period).split('-').map(Number);
+  return new Intl.DateTimeFormat('it-IT',{month:'short',year:'numeric'}).format(new Date(y,m-1,1));
+}
+function analyticsPct(v){return `${Math.max(0,Math.min(100,Number(v||0))).toFixed(1).replace('.',',')}%`}
 function clientStatsPanel(c){
   if(!c)return '<div class="card empty">Seleziona un cliente per vedere le statistiche.</div>';
-  const monthlyRows=(c.monthly||[]).map(m=>`<tr><td>${esc(m.month)}</td><td>${fmtEUR(m.revenue)}</td><td>${fmtEUR(m.expense)}</td><td>${fmtEUR(Number(m.revenue)-Number(m.expense))}</td></tr>`).join('');
-  return `<div class="grid grid-kpi" style="margin-top:16px">${kpi('Canone mensile',fmtEUR(c.pausedCurrentMonth?0:c.monthlyValue),c.pausedCurrentMonth?'Sospeso per il mese corrente':'Pacchetto attuale')}${kpi('Valore 12 mesi + una tantum',fmtEUR(c.annualRecurring),'12 mensilità dalla partenza + lavori singoli')}${kpi('Valore fino al 31/12',fmtEUR(c.remainingYearValue),'Dalla data di inizio al 31 dicembre + una tantum dell’anno')}${kpi('Incassato',fmtEUR(c.actualIncome),'Entrate registrate')}${kpi('Uscite attribuite',fmtEUR(c.actualExpense),'Costi del cliente')}${kpi('Netto registrato',fmtEUR(c.netActual),'Entrate meno uscite')}${kpi('Da incassare',fmtEUR(c.paymentsPending),'Pagamenti aperti')}</div>
-  <div class="grid two-col" style="margin-top:16px"><div class="card"><div class="section-title"><div><h2>Situazione economica</h2><span>${esc(c.name)}</span></div></div><div class="finance-detail-grid"><div><span>Fatture emesse</span><b>${fmtEUR(c.invoiceIssued)}</b></div><div><span>Fatture pagate</span><b>${fmtEUR(c.invoicePaid)}</b></div><div><span>Pagamenti confermati</span><b>${fmtEUR(c.paymentsPaid)}</b></div><div><span>Scaduto / insoluto</span><b>${fmtEUR(c.overduePayments)}</b></div><div><span>Valore 12 mesi + una tantum</span><b>${fmtEUR(c.annualRecurring)}</b></div><div><span>Solo canone su 12 mesi</span><b>${fmtEUR(c.fullYearValue)}</b></div><div><span>Periodo pacchetto</span><b>${c.packageStart?fmtDate(c.packageStart):'—'} → ${c.packageEnd?fmtDate(c.packageEnd):'Aperto'}</b></div></div></div><div class="card"><div class="section-title"><div><h2>Pacchetto cliente</h2><span>Configurazione attiva</span></div></div><div class="metric-row"><div class="metric"><b>${c.social?.posts||0}</b><span>post / mese</span></div><div class="metric"><b>${c.social?.reels||0}</b><span>reel / mese</span></div><div class="metric"><b>${c.social?.stories||0}</b><span>storie / mese</span></div><div class="metric"><b>${c.social?.total||0}</b><span>contenuti previsti</span></div></div><div class="small muted" style="margin-top:18px">Servizi: ${(c.services||[]).map(esc).join(' · ')||'Nessun servizio configurato'}</div></div></div>
-  <div class="card" style="margin-top:16px"><div class="section-title"><div><h2>Andamento economico</h2><span>Ultimi 12 mesi</span></div></div><div class="table-wrap"><table class="table client-month-table"><thead><tr><th>Mese</th><th>Entrate</th><th>Uscite</th><th>Netto</th></tr></thead><tbody>${monthlyRows}</tbody></table></div></div>`;
+
+  const monthlyRows=(c.monthly||[]).map(m=>`<tr>
+    <td><strong>${esc(analyticsMonthLabel(m.month))}</strong></td>
+    <td>${fmtEUR(m.expected)}</td>
+    <td>${fmtEUR(m.collected)}</td>
+    <td>${fmtEUR(m.pending)}</td>
+    <td>${fmtEUR(m.revenue)}</td>
+    <td>${fmtEUR(m.expense)}</td>
+    <td><strong>${fmtEUR(m.net)}</strong></td>
+  </tr>`).join('');
+
+  const serviceRows=(c.servicesDetailed||[]).map(s=>`<tr>
+    <td><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.category||'')}</div></td>
+    <td>${esc(s.billingType||'—')}</td>
+    <td>${esc(s.recurrence|| (String(s.billingType||'').toLowerCase()==='progetto'?'Una tantum':'—'))}</td>
+    <td>${fmtEUR(s.amount)}</td>
+    <td>${s.monthlyEquivalent>0?fmtEUR(s.monthlyEquivalent):'—'}</td>
+    <td>${statusBadge(s.status||'Attivo')}</td>
+    <td>${s.startDate?fmtDate(s.startDate):'—'}${s.endDate?` → ${fmtDate(s.endDate)}`:''}${s.dueDate?`<div class="small muted">Scad. ${fmtDate(s.dueDate)}</div>`:''}</td>
+  </tr>`).join('');
+
+  const collectionRate=Number(c.collectionRate||0),monthRate=Number(c.currentMonthCollectionRate||0);
+  return `
+  <div class="analytics-client-head">
+    <div><div class="eyebrow">CLIENTE</div><h2>${esc(c.name)}</h2><div class="small muted">${esc(c.relationship_type||'Rapporto non definito')} · ${esc(c.status||'—')}</div></div>
+    <div class="analytics-client-summary"><span>${c.activeServices||0} servizi attivi</span><span>${c.recurringServices||0} ricorrenti</span><span>${c.projectServices||0} progetti</span></div>
+  </div>
+
+  <div class="grid grid-kpi analytics-kpis" style="margin-top:16px">
+    ${kpi('MRR attuale',fmtEUR(c.currentMRR),'Equivalente mensile dei servizi ricorrenti attivi')}
+    ${kpi('Previsto questo mese',fmtEUR(c.expectedCurrentMonth),'Somma delle rate di competenza del mese')}
+    ${kpi('Incassato su rate mese',fmtEUR(c.paidCurrentMonth),`Copertura ${analyticsPct(monthRate)} del previsto`)}
+    ${kpi('Residuo mese',fmtEUR(c.pendingCurrentMonth),'Quanto manca sulle rate del mese')}
+    ${kpi('Scaduto',fmtEUR(c.overduePayments),'Solo residui con scadenza già superata')}
+    ${kpi('Entrate di cassa mese',fmtEUR(c.cashInCurrentMonth),'Movimenti Entrata registrati nel mese')}
+    ${kpi('Uscite mese',fmtEUR(c.cashOutCurrentMonth),'Costi attribuiti registrati nel mese')}
+    ${kpi('Netto cassa mese',fmtEUR(c.cashNetCurrentMonth),'Entrate meno uscite del mese')}
+  </div>
+
+  <div class="grid two-col analytics-main-grid" style="margin-top:16px">
+    <section class="card">
+      <div class="section-title"><div><h2>Incassi e residui</h2><span>Riconciliazione sui pagamenti del cliente</span></div></div>
+      <div class="analytics-reconcile">
+        <div><span>Pagamenti generati / registrati</span><b>${fmtEUR(c.scheduledLifetime)}</b></div>
+        <div><span>Incassato sui pagamenti</span><b>${fmtEUR(c.paymentsPaid)}</b></div>
+        <div><span>Residuo aperto</span><b>${fmtEUR(c.paymentsPending)}</b></div>
+        <div><span>Di cui scaduto</span><b>${fmtEUR(c.overduePayments)}</b></div>
+      </div>
+      <div class="analytics-progress-block">
+        <div class="analytics-progress-head"><span>Tasso di incasso complessivo</span><strong>${analyticsPct(collectionRate)}</strong></div>
+        <div class="analytics-progress"><i style="width:${Math.min(100,collectionRate)}%"></i></div>
+      </div>
+      <div class="analytics-progress-block">
+        <div class="analytics-progress-head"><span>Copertura rate del mese</span><strong>${analyticsPct(monthRate)}</strong></div>
+        <div class="analytics-progress"><i style="width:${Math.min(100,monthRate)}%"></i></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title"><div><h2>Proiezioni</h2><span>Calcolate con la stessa cadenza usata per generare le rate</span></div></div>
+      <div class="analytics-reconcile">
+        <div><span>Prossimi 12 mesi</span><b>${fmtEUR(c.forecast12)}</b></div>
+        <div><span>Ricorrente 12 mesi</span><b>${fmtEUR(c.forecast12Recurring)}</b></div>
+        <div><span>Una tantum 12 mesi</span><b>${fmtEUR(c.forecast12OneTime)}</b></div>
+        <div><span>Previsto fino al 31/12</span><b>${fmtEUR(c.forecastYearEnd)}</b></div>
+      </div>
+      <div class="small muted analytics-definition">Le proiezioni rispettano decorrenza, data fine, frequenza Mensile/Trimestrale/Semestrale/Annuale, pause e progetti con scadenza nel periodo.</div>
+    </section>
+  </div>
+
+  <div class="grid two-col" style="margin-top:16px">
+    <section class="card">
+      <div class="section-title"><div><h2>Cassa e redditività registrata</h2><span>Movimenti effettivi, non proiezioni</span></div></div>
+      <div class="analytics-reconcile">
+        <div><span>Entrate totali registrate</span><b>${fmtEUR(c.actualIncome)}</b></div>
+        <div><span>Uscite totali attribuite</span><b>${fmtEUR(c.actualExpense)}</b></div>
+        <div><span>Netto registrato</span><b>${fmtEUR(c.netActual)}</b></div>
+        <div><span>Periodo rapporto</span><b>${c.packageStart?fmtDate(c.packageStart):'—'} → ${c.packageEnd?fmtDate(c.packageEnd):'Aperto'}</b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title"><div><h2>Fatturazione</h2><span>Registro fatture, separato dagli incassi</span></div></div>
+      <div class="analytics-reconcile">
+        <div><span>Fatture emesse</span><b>${fmtEUR(c.invoiceIssued)}</b></div>
+        <div><span>Fatture pagate</span><b>${fmtEUR(c.invoicePaid)}</b></div>
+        <div><span>Fatture ancora aperte</span><b>${fmtEUR(c.invoiceOutstanding)}</b></div>
+        <div><span>Fine contratto</span><b>${c.contractEnd?fmtDate(c.contractEnd):'—'}</b></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <div class="section-title"><div><h2>Servizi che alimentano le statistiche</h2><span>Prezzi e periodicità usati nei calcoli</span></div></div>
+    <div class="table-wrap"><table class="table analytics-service-table"><thead><tr><th>Servizio</th><th>Tipo</th><th>Frequenza</th><th>Importo</th><th>MRR eq.</th><th>Stato</th><th>Periodo</th></tr></thead><tbody>${serviceRows||'<tr><td colspan="7" class="empty">Nessun servizio configurato.</td></tr>'}</tbody></table></div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <div class="section-title"><div><h2>Andamento ultimi 12 mesi</h2><span>Competenza pagamenti e cassa reale nello stesso prospetto</span></div></div>
+    <div class="analytics-table-note"><strong>Previsto / Incassato / Residuo</strong> seguono il mese della rata. <strong>Entrate / Uscite / Netto</strong> seguono invece la data reale del movimento di cassa.</div>
+    <div class="table-wrap"><table class="table client-month-table"><thead><tr><th>Mese</th><th>Previsto</th><th>Incassato rate</th><th>Residuo</th><th>Entrate cassa</th><th>Uscite</th><th>Netto</th></tr></thead><tbody>${monthlyRows}</tbody></table></div>
+  </section>`;
 }
 async function analyticsPage(){
-  const d=await apiCached('/api/analytics',20000);
-  const list=(d.clientStats||[]).filter(x=>x.status==='Attivo');
-  const first=list[0];
-  $('#content').innerHTML=`<div class="page-head"><div><h1>Statistiche clienti</h1><p>Analisi economica personalizzata per ogni cliente EFFE, alimentata da pagamenti, fatture e pacchetto.</p></div><div class="client-stat-select"><label>Cliente</label><select class="select" id="analyticsClient">${list.map(c=>`<option value="${c.id}" ${String(c.id)===String(first?.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></div>
-  <div class="grid portfolio-kpis">${kpi('Clienti attivi',d.activeClients,'Portafoglio EFFE')}${kpi('MRR agenzia',fmtEUR(d.mrr),'Ricavi ricorrenti previsti')}${kpi('Valore 12 mesi complessivo',fmtEUR(d.annualProjection),'12 mesi effettivi per ogni canone + lavori una tantum')}${kpi('Valore previsto fino al 31/12',fmtEUR(d.remainingYearProjection),'Dalla partenza di ogni lavoro al 31 dicembre + una tantum dell’anno')}${kpi('Netto registrato',fmtEUR(d.actualNet),'Movimenti EFFE attribuiti')}</div>
-  <div class="client-switcher">${list.map(c=>`<button class="client-chip ${String(c.id)===String(first?.id)?'active':''}" data-client="${c.id}"><span>${esc(c.name)}</span><b>${fmtEUR(c.remainingYearValue)} fino a fine anno</b></button>`).join('')}</div><div id="clientAnalyticsDetail">${clientStatsPanel(first)}</div>`;
-  const show=id=>{const c=list.find(x=>String(x.id)===String(id));$('#clientAnalyticsDetail').innerHTML=clientStatsPanel(c);qsa('.client-chip').forEach(x=>x.classList.toggle('active',String(x.dataset.client)===String(id)));if($('#analyticsClient'))$('#analyticsClient').value=id};
-  $('#analyticsClient')?.addEventListener('change',e=>show(e.target.value));qsa('.client-chip').forEach(b=>b.onclick=()=>show(b.dataset.client));
+  try{
+    const d=await api('/api/analytics');
+    const all=d.clientStats||[],active=all.filter(x=>x.status==='Attivo'),ordered=[...active,...all.filter(x=>x.status!=='Attivo')];
+    const first=ordered[0];
+    const dq=d.dataQuality||{},qualityIssues=Number(dq.activeWithoutServices||0)+Number(dq.recurringWithoutStart||0)+Number(dq.servicesWithoutPrice||0);
+
+    $('#content').innerHTML=`<div class="page-head analytics-page-head"><div><h1>Statistiche</h1><p>Numeri economici costruiti da servizi, rate, acconti, transazioni e fatture. Competenza e cassa sono tenute separate.</p></div><div class="client-stat-select"><label>Cliente</label><select class="select" id="analyticsClient">${ordered.map(c=>`<option value="${c.id}" ${String(c.id)===String(first?.id)?'selected':''}>${esc(c.name)} · ${esc(c.status||'—')}</option>`).join('')}</select></div></div>
+
+    <div class="grid grid-kpi portfolio-kpis analytics-portfolio">
+      ${kpi('Clienti attivi',d.activeClients,'Inclusi nelle proiezioni correnti')}
+      ${kpi('MRR agenzia',fmtEUR(d.mrr),'Equivalente mensile dei ricorrenti attivi')}
+      ${kpi('Previsto mese',fmtEUR(d.expectedMonth),`Rate di competenza ${esc(d.period||'')}`)}
+      ${kpi('Incassato su rate mese',fmtEUR(d.paidMonth),'Incassi attribuiti alle rate del mese')}
+      ${kpi('Residuo mese',fmtEUR(d.pendingMonth),'Quanto manca sulle rate del mese')}
+      ${kpi('Scaduto totale',fmtEUR(d.overdueTotal),'Residui attivi con scadenza superata')}
+      ${kpi('Netto cassa mese',fmtEUR(d.cashNetMonth),'Movimenti Entrata − Uscita del mese')}
+      ${kpi('Proiezione 12 mesi',fmtEUR(d.forecast12),'Rate future secondo frequenze e scadenze')}
+    </div>
+
+    <div class="grid two-col analytics-agency-row">
+      <section class="card"><div class="section-title"><div><h2>Proiezione agenzia</h2><span>Solo clienti attivi</span></div></div><div class="analytics-reconcile"><div><span>Prossimi 12 mesi</span><b>${fmtEUR(d.forecast12)}</b></div><div><span>Fino al 31/12</span><b>${fmtEUR(d.forecastYearEnd)}</b></div><div><span>Entrate registrate totali</span><b>${fmtEUR(d.actualIncome)}</b></div><div><span>Netto registrato totale</span><b>${fmtEUR(d.actualNet)}</b></div></div></section>
+      <section class="card"><div class="section-title"><div><h2>Qualità dati</h2><span>${qualityIssues?qualityIssues+' elementi da sistemare':'Dati principali completi'}</span></div></div><div class="analytics-quality ${qualityIssues?'has-issues':'ok'}"><div><span>Clienti attivi senza servizi configurati</span><b>${dq.activeWithoutServices||0}</b></div><div><span>Ricorrenti senza data inizio</span><b>${dq.recurringWithoutStart||0}</b></div><div><span>Servizi senza prezzo</span><b>${dq.servicesWithoutPrice||0}</b></div></div><div class="small muted" style="margin-top:12px">Se questi contatori sono a zero, le proiezioni sono alimentate da dati strutturati completi.</div></section>
+    </div>
+
+    <div class="client-switcher analytics-client-switcher">${ordered.map(c=>`<button class="client-chip ${String(c.id)===String(first?.id)?'active':''}" data-client="${c.id}"><span>${esc(c.name)}</span><b>${fmtEUR(c.currentMRR)} MRR · ${fmtEUR(c.paymentsPending)} aperti</b></button>`).join('')}</div>
+    <div id="clientAnalyticsDetail">${clientStatsPanel(first)}</div>`;
+
+    const show=id=>{const cl=ordered.find(x=>String(x.id)===String(id));$('#clientAnalyticsDetail').innerHTML=clientStatsPanel(cl);qsa('.client-chip').forEach(x=>x.classList.toggle('active',String(x.dataset.client)===String(id)));if($('#analyticsClient'))$('#analyticsClient').value=id};
+    $('#analyticsClient')?.addEventListener('change',e=>show(e.target.value));
+    qsa('.client-chip').forEach(b=>b.onclick=()=>show(b.dataset.client));
+  }catch(e){pageLoadError('Statistiche',e)}
 }
 async function controlPage(){
   try{
     const d=await apiCached('/api/control',20000),g=d.guide||{};
-    qsa('#content').innerHTML=`<div class="page-head"><div><h1>Controllo Agenzia</h1><p>Rapporto automatico tra quantità di lavoro prevista e canone mensile.</p></div></div><div class="grid two-col"><div class="card"><div class="section-title"><h2>Carico / valore per cliente</h2><span>${d.clients?.length||0} analizzati</span></div><div class="list">${(d.clients||[]).map(c=>`<div class="list-row control-client"><div class="grow"><div class="strong">${esc(c.name)}</div><div class="small muted">${esc(c.summary||'Nessun servizio configurato')} · ${fmtEUR(c.monthly_value)}/mese</div><div class="progress"><i style="width:${Math.min(100,c.score)}%"></i></div></div><span class="badge ${c.risk==='Alto'?'danger':c.risk==='Medio'?'warn':'ok'}">${c.risk}</span></div>`).join('')||'<div class="empty">Configura i pacchetti cliente per ottenere l’analisi.</div>'}</div></div><div class="card"><div class="section-title"><h2>Indicatori</h2></div><div class="metric-row"><div class="metric"><b>${d.overdue||0}</b><span>incassi scaduti</span></div><div class="metric"><b>${d.packages30||0}</b><span>pacchetti entro 30 gg</span></div><div class="metric"><b>${d.openLeads||0}</b><span>lead aperti</span></div><div class="metric"><b>${d.clients?.length||0}</b><span>clienti attivi</span></div></div><div class="section-title" style="margin-top:22px"><h2>Gestione Social complessiva</h2></div><div class="metric-row"><div class="metric"><b>${d.social?.posts||0}</b><span>post/mese</span></div><div class="metric"><b>${d.social?.reels||0}</b><span>reel/mese</span></div><div class="metric"><b>${d.social?.stories||0}</b><span>storie/mese</span></div><div class="metric"><b>${d.social?.total||0}</b><span>contenuti/mese</span></div></div></div></div><div class="card control-guide" style="margin-top:16px"><div class="section-title"><div><h2>Come leggere Basso, Medio e Alto</h2><span>Indice Carico / Valore: più sale, più lavoro stai includendo rispetto al canone.</span></div></div><div class="guide-grid"><div class="guide-item"><span class="badge ok">Basso</span><strong>Rapporto sostenibile</strong><p>Fino a ${g.lowMax||3.5} punti di lavoro ogni 100 € di canone.</p></div><div class="guide-item"><span class="badge warn">Medio</span><strong>Da controllare</strong><p>Tra ${g.lowMax||3.5} e ${g.mediumMax||6} punti ogni 100 €. Verifica richieste extra e marginalità.</p></div><div class="guide-item"><span class="badge danger">Alto</span><strong>Possibile sottoprezzo</strong><p>Oltre ${g.mediumMax||6} punti ogni 100 €. Il pacchetto può essere troppo carico rispetto al prezzo.</p></div></div><div class="small muted" style="margin-top:16px">Pesi usati: Post = ${g.weights?.post||1} · Reel = ${g.weights?.reel||2} · Storia = ${g.weights?.story||0.25}. Gli altri servizi hanno pesi dedicati. È un indicatore gestionale, non un calcolo di ore.</div></div>`;
+    $('#content').innerHTML=`<div class="page-head"><div><h1>Controllo Agenzia</h1><p>Rapporto automatico tra quantità di lavoro prevista e canone mensile.</p></div></div><div class="grid two-col"><div class="card"><div class="section-title"><h2>Carico / valore per cliente</h2><span>${d.clients?.length||0} analizzati</span></div><div class="list">${(d.clients||[]).map(c=>`<div class="list-row control-client"><div class="grow"><div class="strong">${esc(c.name)}</div><div class="small muted">${esc(c.summary||'Nessun servizio configurato')} · ${fmtEUR(c.monthly_value)}/mese</div><div class="progress"><i style="width:${Math.min(100,c.score)}%"></i></div></div><span class="badge ${c.risk==='Alto'?'danger':c.risk==='Medio'?'warn':'ok'}">${c.risk}</span></div>`).join('')||'<div class="empty">Configura i pacchetti cliente per ottenere l’analisi.</div>'}</div></div><div class="card"><div class="section-title"><h2>Indicatori</h2></div><div class="metric-row"><div class="metric"><b>${d.overdue||0}</b><span>incassi scaduti</span></div><div class="metric"><b>${d.packages30||0}</b><span>pacchetti entro 30 gg</span></div><div class="metric"><b>${d.openLeads||0}</b><span>lead aperti</span></div><div class="metric"><b>${d.clients?.length||0}</b><span>clienti attivi</span></div></div><div class="section-title" style="margin-top:22px"><h2>Gestione Social complessiva</h2></div><div class="metric-row"><div class="metric"><b>${d.social?.posts||0}</b><span>post/mese</span></div><div class="metric"><b>${d.social?.reels||0}</b><span>reel/mese</span></div><div class="metric"><b>${d.social?.stories||0}</b><span>storie/mese</span></div><div class="metric"><b>${d.social?.total||0}</b><span>contenuti/mese</span></div></div></div></div><div class="card control-guide" style="margin-top:16px"><div class="section-title"><div><h2>Come leggere Basso, Medio e Alto</h2><span>Indice Carico / Valore: più sale, più lavoro stai includendo rispetto al canone.</span></div></div><div class="guide-grid"><div class="guide-item"><span class="badge ok">Basso</span><strong>Rapporto sostenibile</strong><p>Fino a ${g.lowMax||3.5} punti di lavoro ogni 100 € di canone.</p></div><div class="guide-item"><span class="badge warn">Medio</span><strong>Da controllare</strong><p>Tra ${g.lowMax||3.5} e ${g.mediumMax||6} punti ogni 100 €. Verifica richieste extra e marginalità.</p></div><div class="guide-item"><span class="badge danger">Alto</span><strong>Possibile sottoprezzo</strong><p>Oltre ${g.mediumMax||6} punti ogni 100 €. Il pacchetto può essere troppo carico rispetto al prezzo.</p></div></div><div class="small muted" style="margin-top:16px">Pesi usati: Post = ${g.weights?.post||1} · Reel = ${g.weights?.reel||2} · Storia = ${g.weights?.story||0.25}. Gli altri servizi hanno pesi dedicati. È un indicatore gestionale, non un calcolo di ore.</div></div>`;
   }catch(e){pageLoadError('Controllo Agenzia',e)}
 }
 function pageLoadError(title,e){console.error(title,e);$('#content').innerHTML=`<div class="page-head"><div><h1>${esc(title)}</h1><p>Si è verificato un errore nel caricamento.</p></div></div><div class="card"><div class="notice danger"><strong>Errore:</strong> ${esc(e?.message||'Errore sconosciuto')}</div><button class="btn btn-primary" id="retryPage" style="margin-top:16px">Riprova</button></div>`;$('#retryPage').onclick=()=>navigate(state.page)}
