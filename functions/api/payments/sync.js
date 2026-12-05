@@ -106,31 +106,33 @@ export async function onRequestPost({env}){
         const byPeriod=new Map(servicePayments.map(p=>[String(p.period||monthOf(p.due_date)||''),p]));
 
         if(isProject(service)){
+          const projectType=`Progetto#${sid}`;
           // Se un servizio è stato trasformato da ricorrente a progetto, elimina le vecchie rate aperte.
           for(const old of servicePayments){
-            if(!['Pagato','Annullato','Parzialmente pagato'].includes(String(old.status||''))&&String(old.type||'')!=='Progetto'){
+            if(!['Pagato','Annullato','Parzialmente pagato'].includes(String(old.status||''))&&!String(old.type||'').startsWith('Progetto')){
               statements.push(db.prepare('DELETE FROM payments WHERE id=?').bind(old.id));removed++;
             }
           }
           const due=String(service.due_date||service.start_date||today).slice(0,10);
           const period=monthOf(due)||nowPeriod;
-          const existing=servicePayments.find(p=>String(p.type||'')==='Progetto');
+          const existing=servicePayments.find(p=>String(p.type||'').startsWith('Progetto'));
           const targetStatus=paymentStatus(due,today);
           if(existing){
             if(!['Pagato','Annullato','Parzialmente pagato'].includes(String(existing.status||''))&&
               (Number(existing.amount||0)!==amount||String(existing.due_date||'')!==due||String(existing.period||'')!==period||String(existing.status||'')!==targetStatus)){
-              statements.push(db.prepare(`UPDATE payments SET amount=?,due_date=?,period=?,status=?,type='Progetto',reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-                .bind(amount,due,period,targetStatus,`SVC-${sid}-PROJECT`,existing.id));updated++;
+              statements.push(db.prepare(`UPDATE payments SET amount=?,due_date=?,period=?,status=?,type=?,reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+                .bind(amount,due,period,targetStatus,projectType,`SVC-${sid}-PROJECT`,existing.id));updated++;
             }
           }else{
             statements.push(db.prepare(`INSERT INTO payments(client_id,client_service_id,type,amount,due_date,status,reference,period,auto_generated,notes)
-              VALUES(?,?,?,?,?,?,?,?,1,?)`).bind(clientId,sid,'Progetto',amount,due,targetStatus,`SVC-${sid}-PROJECT`,period,`Servizio: ${service.service_name}`));
+              VALUES(?,?,?,?,?,?,?,?,1,?)`).bind(clientId,sid,projectType,amount,due,targetStatus,`SVC-${sid}-PROJECT`,period,`Servizio: ${service.service_name}`));
             created++;
           }
           continue;
         }
 
         if(!isRecurring(service))continue;
+        const recurringType=`Canone#${sid}`;
         const start=monthOf(service.billing_restart_date)||monthOf(service.start_date)||monthOf(client.package_start_date)||monthOf(client.start_date);
         if(!start||start>nowPeriod)continue;
         const rawEnd=monthOf(service.end_date)||monthOf(client.package_end_date)||monthOf(client.end_date);
@@ -158,12 +160,12 @@ export async function onRequestPost({env}){
           if(existing){
             if(!['Pagato','Annullato','Parzialmente pagato'].includes(String(existing.status||''))&&
               (Number(existing.amount||0)!==amount||String(existing.due_date||'')!==due||String(existing.status||'')!==targetStatus)){
-              statements.push(db.prepare(`UPDATE payments SET amount=?,due_date=?,status=?,type='Canone',reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-                .bind(amount,due,targetStatus,`SVC-${sid}-${pp}`,existing.id));updated++;
+              statements.push(db.prepare(`UPDATE payments SET amount=?,due_date=?,status=?,type=?,reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+                .bind(amount,due,targetStatus,recurringType,`SVC-${sid}-${pp}`,existing.id));updated++;
             }
           }else{
             statements.push(db.prepare(`INSERT INTO payments(client_id,client_service_id,type,amount,due_date,status,reference,period,auto_generated,notes)
-              VALUES(?,?,?,?,?,?,?,?,1,?)`).bind(clientId,sid,'Canone',amount,due,targetStatus,`SVC-${sid}-${pp}`,pp,`Servizio ricorrente: ${service.service_name} · ${service.recurrence||'Mensile'}`));
+              VALUES(?,?,?,?,?,?,?,?,1,?)`).bind(clientId,sid,recurringType,amount,due,targetStatus,`SVC-${sid}-${pp}`,pp,`Servizio ricorrente: ${service.service_name} · ${service.recurrence||'Mensile'}`));
             created++;
           }
         }
