@@ -9,8 +9,8 @@ async function crmPage(){
     const rows=items.map(x=>`<tr data-lead-stage="${esc(x.stage||'')}"><td><div class="strong">${esc(x.name)}</div><div class="small muted">${esc(x.contact_name||x.email||x.phone||'')}</div></td><td>${statusBadge(x.stage)}</td><td>${esc(x.service_interest||'—')}</td><td>${fmtEUR(x.expected_value)}</td><td>${Number(x.probability||0)}%</td><td>${x.next_contact?`<span class="${x.next_contact<=todayStr&&!['Cliente','Perso'].includes(x.stage)?'text-danger':''}">${fmtDate(x.next_contact)}</span>`:'—'}</td><td><button class="btn btn-primary openLeadSheet" data-id="${x.id}">Scheda lead</button></td></tr>`).join('');
     $('#content').innerHTML=`<div class="page-head"><div><h1>CRM Lead</h1><p>Ogni opportunità ha una scheda con anagrafica, preventivi, appuntamenti, note e conversione in cliente.</p></div><button class="btn btn-primary" id="newLead">＋ Nuovo lead</button></div><div class="grid grid-kpi crm-kpis">${kpi('Lead aperti',open.length,'Opportunità attive')}${kpi('Pipeline',fmtEUR(pipeline),'Valore potenziale')}${kpi('Pipeline ponderata',fmtEUR(weighted),'Valore × probabilità')}${kpi('Follow-up da fare',due.length,'Oggi o arretrati')}${kpi('Convertiti',converted,'Storico clienti')}${kpi('Conversione',items.length?Math.round(converted/items.length*100)+'%':'0%','Lead → cliente')}</div><div class="crm-pipeline">${stageCards}</div><div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Lead</th><th>Fase</th><th>Interesse</th><th>Valore</th><th>Prob.</th><th>Prossimo contatto</th><th>Azioni</th></tr></thead><tbody id="leadTableBody">${rows||'<tr><td colspan="7" class="empty">Nessun lead.</td></tr>'}</tbody></table></div></div>`;
     $('#newLead').onclick=()=>leadForm(null);
-    $$('.openLeadSheet').forEach(b=>b.onclick=()=>leadProfile(Number(b.dataset.id)));
-    $$('.crm-stage-filter').forEach(b=>b.onclick=()=>{const stage=b.dataset.stage;$$('#leadTableBody tr[data-lead-stage]').forEach(r=>r.style.display=r.dataset.leadStage===stage?'':'none')});
+    $$$('.openLeadSheet').forEach(b=>b.onclick=()=>leadProfile(Number(b.dataset.id)));
+    $$$('.crm-stage-filter').forEach(b=>b.onclick=()=>{const stage=b.dataset.stage;$$$('#leadTableBody tr[data-lead-stage]').forEach(r=>r.style.display=r.dataset.leadStage===stage?'':'none')});
   }catch(e){pageLoadError('CRM',e)}
 }
 
@@ -61,8 +61,8 @@ async function leadProfile(id){
     $('#leadSetFollowup').onclick=()=>leadForm(l);
     $('#openConvertedClient')?.addEventListener('click',()=>clientProfile(Number(d.client.id)));
     $('#convertLeadProfile')?.addEventListener('click',async()=>{if(!confirm('Convertire questo lead in cliente attivo? Anagrafica e collegamenti verranno mantenuti.'))return;await api('/api/data/leads/'+l.id,{method:'PUT',body:JSON.stringify({stage:'Cliente'})});await loadClients();const fresh=await api('/api/leads/'+l.id+'/profile');toast('Lead convertito in cliente');clientProfile(Number(fresh.lead.converted_client_id))});
-    $('.openLeadQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
-    $$('.openLeadAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
+    $$('.openLeadQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
+    $$$('.openLeadAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
     $('#deleteLeadProfile').onclick=async()=>{if(!confirm('Eliminare definitivamente questo lead?'))return;await api('/api/data/leads/'+l.id,{method:'DELETE'});toast('Lead eliminato');crmPage()};
   }catch(e){pageLoadError('Scheda lead',e)}
 }
