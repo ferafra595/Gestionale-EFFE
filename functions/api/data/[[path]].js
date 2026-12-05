@@ -88,7 +88,11 @@ async function create(req,db,t){
 
 async function update(req,db,t,id){
   const data=await req.json();
-  let serviceClientId=null;
+  let serviceClientId=null,oldClientStatus=null;
+  if(t==='clients'){
+    const oldClient=await db.prepare('SELECT status FROM clients WHERE id=?').bind(id).first();
+    oldClientStatus=oldClient?.status||null;
+  }
   if(t==='client_services'){
     const old=await db.prepare('SELECT client_id FROM client_services WHERE id=?').bind(id).first();
     serviceClientId=Number(data.client_id||old?.client_id||0);
@@ -101,6 +105,10 @@ async function update(req,db,t,id){
   if(!cols.length)return Response.json({error:'Nessun dato'},{status:400});
   const q=`UPDATE ${t} SET ${cols.map(k=>`${k}=?`).join(',')}, updated_at=CURRENT_TIMESTAMP WHERE id=?`;
   await db.prepare(q).bind(...cols.map(k=>normalize(data[k])),id).run();
+  if(t==='clients'&&data.status==='Attivo'&&oldClientStatus&&oldClientStatus!=='Attivo'){
+    const restart=new Date().toISOString().slice(0,10);
+    try{await db.prepare("UPDATE client_services SET billing_restart_date=?,updated_at=CURRENT_TIMESTAMP WHERE client_id=? AND billing_type='Ricorrente' AND COALESCE(status,'Attivo')='Attivo'").bind(restart,id).run()}catch{}
+  }
   if(t==='client_services'&&serviceClientId)await recalcClientBilling(db,serviceClientId);
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
