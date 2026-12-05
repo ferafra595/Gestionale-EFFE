@@ -118,3 +118,5 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 .gcal-time-head.single{grid-template-columns:62px 1fr}.gcal-time-wrap:has(.gcal-time-head.single){min-width:560px}
 
 .client-admin-grid{align-items:start}.client-subtitle{font-size:13px;margin:0 0 8px;color:#cbd8e8}.client-subtitle-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.client-subtitle-row .client-subtitle{margin:0}.client-admin-grid .client-history-row .btn{padding:7px 9px;font-size:11px}
+
+.gcal-event.dragging,.gcal-timed-event.dragging{opacity:.35}.gcal-month-cell.drop-target,.gcal-hour-slot.drop-target{background:rgba(23,105,255,.11);box-shadow:inset 0 0 0 1px rgba(49,162,255,.45)}
