@@ -2,7 +2,7 @@
 // Dipende dagli helper globali definiti in assets/app.js.
 
 async function paymentsPage(){
-  try{await syncPayments(false)}catch{}
+  try{await syncPayments(true)}catch{}
   const d=await api('/api/data/payments'),items=d.items||[];
   const openStatuses=['Da pagare','Scaduto','Parzialmente pagato'];
   const pending=items.filter(x=>openStatuses.includes(x.status));
