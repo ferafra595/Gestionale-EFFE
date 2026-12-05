@@ -159,7 +159,10 @@ async function clientServiceForm(client,item=null,currentServices=[]){
     try{
       if(item?.id)await api('/api/data/client_services/'+item.id,{method:'PUT',body:JSON.stringify(data)});
       else await api('/api/data/client_services',{method:'POST',body:JSON.stringify(data)});
-      await syncPayments(true);await loadClients();closeModal();toast('Servizio salvato e pagamenti riallineati');clientProfile(client.id);
+      const sync=await syncPayments(true);await loadClients();closeModal();
+      if(String(client.status||'')!=='Attivo')toast('Servizio salvato. I pagamenti automatici restano sospesi finché il cliente non torna Attivo.');
+      else toast(`Servizio salvato · ${Number(sync?.payments_created||0)} nuove rate create · pagamenti sincronizzati`);
+      clientProfile(client.id);
     }catch(e){toast(e.message)}
   });
   const form=$('#clientServiceFormV32'),type=$('[name=billing_type]',form),catalogSelect=$('#serviceCatalog');
