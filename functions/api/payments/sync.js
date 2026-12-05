@@ -32,7 +32,7 @@ export async function onRequestPost({env}){
   `).all()).results||[];
 
   const payments=(await db.prepare(`
-    SELECT id,client_id,client_service_id,amount,due_date,paid_date,status,period,auto_generated,reference
+    SELECT id,client_id,client_service_id,type,amount,due_date,paid_date,status,period,auto_generated,reference
     FROM payments WHERE auto_generated=1
   `).all()).results||[];
 
