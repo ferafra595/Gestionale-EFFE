@@ -1,7 +1,7 @@
 const TABLES={
   client_services:['client_id','service_id','custom_name','quantity','period','price','billing_type','recurrence','start_date','end_date','due_date','billing_day','auto_billing','status','notes'],
   clients:['name','contact_name','phone','email','address','vat','status','relationship_type','monthly_value','source','auto_billing','billing_day','package_start_date','package_end_date','notes'],
-  leads:['name','contact_name','phone','email','source','service_interest','stage','expected_value','probability','next_contact','notes','converted_client_id'],
+  leads:['name','contact_name','phone','email','address','vat','source','service_interest','stage','expected_value','probability','next_contact','notes','converted_client_id'],
   services:['name','category','indicative_price','internal_cost','unit','description'],
   quotes:['client_id','lead_id','issue_date','title','status','valid_until','introduction','objectives','strategy','items_json','total','duration','payment_terms','conditions','quote_number','template','client_snapshot_json','totals_json','notes','sent_at','accepted_at','rejected_at','acceptance_notes'],
   contracts:['client_id','title','type','status','value','start_date','end_date','payment_terms','body'],
@@ -120,10 +120,10 @@ async function convertLeadIfNeeded(db,id){
   let clientId=existing?.id||null;
   if(!clientId){
     const r=await db.prepare(`
-      INSERT INTO clients(name,contact_name,phone,email,status,relationship_type,monthly_value,source,auto_billing,billing_day,notes)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?)
+      INSERT INTO clients(name,contact_name,phone,email,address,vat,status,relationship_type,monthly_value,source,auto_billing,billing_day,notes)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).bind(
-      lead.name,lead.contact_name||null,lead.phone||null,lead.email||null,
+      lead.name,lead.contact_name||null,lead.phone||null,lead.email||null,lead.address||null,lead.vat||null,
       'Attivo','Da definire',0,lead.source||null,1,30,
       lead.notes?`Creato automaticamente da Lead #${lead.id}. ${lead.notes}`:`Creato automaticamente da Lead #${lead.id}`
     ).run();
