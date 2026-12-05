@@ -684,7 +684,36 @@ async function controlPage(){
   }catch(e){pageLoadError('Controllo Agenzia',e)}
 }
 function pageLoadError(title,e){console.error(title,e);$('#content').innerHTML=`<div class="page-head"><div><h1>${esc(title)}</h1><p>Si è verificato un errore nel caricamento.</p></div></div><div class="card"><div class="notice danger"><strong>Errore:</strong> ${esc(e?.message||'Errore sconosciuto')}</div><button class="btn btn-primary" id="retryPage" style="margin-top:16px">Riprova</button></div>`;$('#retryPage').onclick=()=>navigate(state.page)}
-async function settingsPage(){const d=await api('/api/settings');$('#content').innerHTML=`<div class="page-head"><div><h1>Impostazioni</h1><p>Identità del gestionale e dati EFFE predisposti per il futuro.</p></div></div><div class="card"><form id="settingsForm"><div class="form-grid">${fieldHtml('agency_name','Nome attività','text',d.agency_name||'EFFE Digital Strategy',1)}${fieldHtml('owner_name','Titolare','text',d.owner_name||'Francesco Fera')}${fieldHtml('email','Email','email',d.email||'')}${fieldHtml('phone','Telefono','text',d.phone||'')}${fieldHtml('whatsapp_reminder_number','WhatsApp promemoria','text',d.whatsapp_reminder_number||'')}${fieldHtml('vat','P.IVA','text',d.vat||'')}${fieldHtml('tax_code','Codice fiscale','text',d.tax_code||'')}${fieldHtml('iban','IBAN','text',d.iban||'',1)}${fieldHtml('website','Sito web','text',d.website||'')}${fieldHtml('address','Indirizzo','text',d.address||'',1)}</div><button class="btn btn-primary" style="margin-top:12px">Salva impostazioni</button></form></div>`;$('#settingsForm').onsubmit=async e=>{e.preventDefault();await api('/api/settings',{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(e.target).entries()))});toast('Impostazioni salvate')}}
+async function settingsPage(){
+  const d=await api('/api/settings');
+  $('#content').innerHTML=`<div class="page-head"><div><h1>Impostazioni</h1><p>Identità del gestionale, dati EFFE e controllo integrità.</p></div></div>
+  <div class="card"><form id="settingsForm"><div class="form-grid">${fieldHtml('agency_name','Nome attività','text',d.agency_name||'EFFE Digital Strategy',1)}${fieldHtml('owner_name','Titolare','text',d.owner_name||'Francesco Fera')}${fieldHtml('email','Email','email',d.email||'')}${fieldHtml('phone','Telefono','text',d.phone||'')}${fieldHtml('whatsapp_reminder_number','WhatsApp promemoria','text',d.whatsapp_reminder_number||'')}${fieldHtml('vat','P.IVA','text',d.vat||'')}${fieldHtml('tax_code','Codice fiscale','text',d.tax_code||'')}${fieldHtml('iban','IBAN','text',d.iban||'',1)}${fieldHtml('website','Sito web','text',d.website||'')}${fieldHtml('address','Indirizzo','text',d.address||'',1)}</div><button class="btn btn-primary" style="margin-top:12px">Salva impostazioni</button></form></div>
+  <div class="card" style="margin-top:16px"><div class="section-title"><div><h2>Integrità sistema</h2><span>Controllo read-only di pagamenti, acconti e rate automatiche.</span></div><button class="btn btn-ghost" type="button" id="runHealthCheck">Esegui controllo</button></div><div id="healthCheckResult" class="small muted" style="margin-top:12px">Nessun controllo eseguito in questa sessione.</div></div>`;
+
+  $('#settingsForm').onsubmit=async e=>{
+    e.preventDefault();
+    await api('/api/settings',{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(e.target).entries()))});
+    toast('Impostazioni salvate');
+  };
+
+  $('#runHealthCheck').onclick=async()=>{
+    const button=$('#runHealthCheck'),target=$('#healthCheckResult');
+    button.disabled=true;button.textContent='Controllo…';target.textContent='Verifica integrità in corso…';
+    try{
+      const h=await api('/api/health');
+      const labels={
+        overpaid:'Pagamenti con incasso superiore al dovuto',
+        paid_with_residual:'Pagamenti segnati pagati con residuo',
+        invalid_partial_status:'Stati parziali incoerenti',
+        duplicate_auto_periods:'Rate automatiche duplicate',
+        orphan_receipts:'Acconti senza pagamento collegato'
+      };
+      const rows=Object.entries(h.checks||{}).map(([k,v])=>`<div class="metric-row" style="padding:8px 0"><div class="grow">${esc(labels[k]||k)}</div><span class="badge ${Number(v)>0?'danger':'ok'}">${Number(v)||0}</span></div>`).join('');
+      target.innerHTML=`<div style="margin-bottom:8px"><span class="badge ${h.ok?'ok':'danger'}">${h.ok?'Nessuna anomalia':'Verificare anomalie'}</span> <span class="muted">· ${Number(h.issues||0)} problemi rilevati</span></div>${rows}`;
+    }catch(e){target.textContent='Controllo non disponibile: '+String(e.message||e)}
+    finally{button.disabled=false;button.textContent='Esegui controllo'}
+  };
+}
 function modal(title,body,onSave,extra='',documentMode=false){const el=document.createElement('div');el.className='modal-backdrop';el.id='modal';el.innerHTML=`<div class="modal ${documentMode?'document-modal':''}"><div class="modal-head no-print"><h3>${title}</h3><button class="xbtn" id="closeModal">×</button></div><div class="modal-body">${body}</div><div class="modal-foot no-print">${extra}<button class="btn btn-ghost" id="cancelModal">Chiudi</button>${onSave?'<button class="btn btn-primary" id="saveModal">Salva</button>':''}</div></div>`;document.body.appendChild(el);$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;if(onSave)$('#saveModal').onclick=onSave}
 function closeModal(){$('#modal')?.remove()}
 function toast(t){const x=document.createElement('div');x.className='toast';x.textContent=t;document.body.appendChild(x);setTimeout(()=>x.remove(),2800)}
