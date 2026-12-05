@@ -3,7 +3,7 @@
 
 async function paymentsPage(){
   try{await syncPayments(false)}catch{}
-  const d=await api('/api/data/payments'),items=(d.items||[]).filter(x=>!x.client_id||x.client_status==='Attivo');
+  const d=await api('/api/data/payments'),items=d.items||[];
   const openStatuses=['Da pagare','Scaduto','Parzialmente pagato'];
   const pending=items.filter(x=>openStatuses.includes(x.status));
   const currentPeriod=monthKey();
