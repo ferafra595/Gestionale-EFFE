@@ -91,10 +91,10 @@ async function appointmentsPage(anchor=state.appointmentAnchor||today()){
     $('#nextAppointment').onclick=()=>appointmentsPage(shiftCalendarAnchor(view,anchor,1));
     $('#appointmentToday').onclick=()=>appointmentsPage(today());
     $('#newAppointment').onclick=()=>appointmentForm({appointment_date:view==='day'?anchor:today()});
-    $$('.appointment-view-btn').forEach(b=>b.onclick=()=>{state.appointmentView=b.dataset.view;appointmentsPage(anchor)});
-    $$('.editAppointment,.gcal-event,.gcal-timed-event').forEach(b=>b.onclick=e=>{e.stopPropagation();appointmentForm(items.find(x=>String(x.id)===String(b.dataset.id||b.dataset.eventId)))});
-    $$('.gcal-month-cell').forEach(c=>c.addEventListener('dblclick',e=>{if(e.target.closest('[data-event-id]'))return;appointmentForm({appointment_date:c.dataset.date})}));
-    $$('.gcal-hour-slot').forEach(s=>s.addEventListener('dblclick',()=>appointmentForm({appointment_date:s.dataset.date,start_time:s.dataset.time,end_time:addHour(s.dataset.time)})));
+    $$$('.appointment-view-btn').forEach(b=>b.onclick=()=>{state.appointmentView=b.dataset.view;appointmentsPage(anchor)});
+    $$$('.editAppointment,.gcal-event,.gcal-timed-event').forEach(b=>b.onclick=e=>{e.stopPropagation();appointmentForm(items.find(x=>String(x.id)===String(b.dataset.id||b.dataset.eventId)))});
+    $$$('.gcal-month-cell').forEach(c=>c.addEventListener('dblclick',e=>{if(e.target.closest('[data-event-id]'))return;appointmentForm({appointment_date:c.dataset.date})}));
+    $$$('.gcal-hour-slot').forEach(s=>s.addEventListener('dblclick',()=>appointmentForm({appointment_date:s.dataset.date,start_time:s.dataset.time,end_time:addHour(s.dataset.time)})));
     $$('.gcal-more').forEach(b=>b.onclick=e=>{e.stopPropagation();state.appointmentView='day';appointmentsPage(b.dataset.date)});
     $$('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',el.dataset.eventId);el.classList.add('dragging')}));
     $$('[draggable="true"][data-event-id]').forEach(el=>el.addEventListener('dragend',()=>el.classList.remove('dragging')));
