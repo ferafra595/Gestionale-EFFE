@@ -137,6 +137,9 @@ async function clientServiceForm(client,item=null,currentServices=[]){
     if(!data.service_id)data.service_id=null;
     if(!data.custom_name&&!data.service_id)return toast('Seleziona un servizio o inserisci un nome personalizzato.');
     if(data.price<=0)return toast('Inserisci il prezzo del servizio.');
+    if(!data.start_date)return toast('Inserisci la data di inizio del servizio.');
+    if(data.billing_type==='Ricorrente'&&data.end_date&&data.end_date<data.start_date)return toast('La data fine non può precedere la data inizio.');
+    if(data.billing_type==='Progetto'&&!data.due_date)return toast('Inserisci la scadenza del progetto/pagamento.');
     try{
       if(item?.id)await api('/api/data/client_services/'+item.id,{method:'PUT',body:JSON.stringify(data)});
       else await api('/api/data/client_services',{method:'POST',body:JSON.stringify(data)});
