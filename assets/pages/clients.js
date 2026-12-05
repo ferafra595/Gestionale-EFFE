@@ -99,13 +99,13 @@ async function clientProfile(id){
 
     $('#backClients').onclick=()=>clientsPage();
     $('#editClientProfile').onclick=()=>clientAnagraphicForm(c);
-    $('#clientStatusQuick').onchange=async e=>{const status=e.target.value;try{await api('/api/data/clients/'+c.id,{method:'PUT',body:JSON.stringify({status})});await loadClients();await syncPayments(true);toast('Stato cliente aggiornato');clientProfile(c.id)}catch(err){toast(err.message);clientProfile(c.id)}};
+    $('#clientStatusQuick').onchange=async e=>{const status=e.target.value;try{await api('/api/data/clients/'+c.id,{method:'PUT',body:JSON.stringify({status})});await loadClients();syncPayments(true).catch(err=>console.warn('Sync pagamenti secondario:',err));toast('Stato cliente aggiornato');clientProfile(c.id)}catch(err){toast(err.message);clientProfile(c.id)}};
     $('#addClientService').onclick=$('#addClientService2').onclick=()=>clientServiceForm(c,null,d.services||[]);
     $('#clientNewAppointment').onclick=()=>appointmentForm({client_id:c.id,appointment_date:today()});
     $('#clientNewQuote').onclick=()=>{window.effeQuoteContext={client_id:c.id};navigate('quotes')};
     $('#clientOpenPayments').onclick=()=>navigate('payments');
     $('#clientOpenReports').onclick=()=>navigate('reports');
-    qsa('.toggleClientService').forEach(b=>b.onclick=async()=>{const next=b.dataset.next;try{const payload={status:next};if(next==='Attivo')payload.billing_restart_date=today();await api('/api/data/client_services/'+b.dataset.id,{method:'PUT',body:JSON.stringify(payload)});await syncPayments(true);await loadClients();toast(next==='Sospeso'?'Servizio messo in pausa. Nessuna nuova rata finché non lo riattivi.':'Servizio riattivato. La fatturazione riparte dal mese corrente.');clientProfile(c.id)}catch(err){toast(err.message)}});
+    qsa('.toggleClientService').forEach(b=>b.onclick=async()=>{const next=b.dataset.next;try{const payload={status:next};if(next==='Attivo')payload.billing_restart_date=today();const result=await api('/api/data/client_services/'+b.dataset.id,{method:'PUT',body:JSON.stringify(payload)});await loadClients();if(next==='Sospeso')toast('Servizio messo in pausa. Le rate aperte non dovute vengono fermate.');else toast(result?.billing?.payment_id?'Servizio riattivato · rata corrente pronta':'Servizio riattivato');syncPayments(true).catch(err=>console.warn('Sync pagamenti secondario:',err));clientProfile(c.id)}catch(err){toast(err.message)}});
     qsa('.editClientService').forEach(b=>b.onclick=()=>clientServiceForm(c,(d.services||[]).find(x=>String(x.id)===String(b.dataset.id)),d.services||[]));
     qsa('.deleteClientService').forEach(b=>b.onclick=async()=>{if(!confirm('Rimuovere questo servizio? Le rate aperte non incassate verranno eliminate; lo storico incassato resta conservato.'))return;await api('/api/data/client_services/'+b.dataset.id,{method:'DELETE'});await syncPayments(true);await loadClients();toast('Servizio rimosso');clientProfile(c.id)});
     qsa('.openClientQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
@@ -158,11 +158,23 @@ async function clientServiceForm(client,item=null,currentServices=[]){
     if(data.billing_type==='Ricorrente'&&data.end_date&&data.end_date<data.start_date)return toast('La data fine non può precedere la data inizio.');
     if(data.billing_type==='Progetto'&&!data.due_date)return toast('Inserisci la scadenza del progetto/pagamento.');
     try{
-      if(item?.id)await api('/api/data/client_services/'+item.id,{method:'PUT',body:JSON.stringify(data)});
-      else await api('/api/data/client_services',{method:'POST',body:JSON.stringify(data)});
-      const sync=await syncPayments(true);await loadClients();closeModal();
-      if(String(client.status||'')!=='Attivo')toast('Servizio salvato. I pagamenti automatici restano sospesi finché il cliente non torna Attivo.');
-      else toast(`Servizio salvato · ${Number(sync?.payments_created||0)} nuove rate create · pagamenti sincronizzati`);
+      const result=item?.id
+        ?await api('/api/data/client_services/'+item.id,{method:'PUT',body:JSON.stringify(data)})
+        :await api('/api/data/client_services',{method:'POST',body:JSON.stringify(data)});
+      await loadClients();closeModal();
+
+      const billing=result?.billing||null;
+      if(String(client.status||'')!=='Attivo'){
+        toast('Servizio salvato. Il cliente non è Attivo: nessuna nuova rata generata.');
+      }else if(Number(data.auto_billing||0)===0){
+        toast('Servizio salvato. Pagamenti automatici disattivati per questo servizio.');
+      }else if(billing?.payment_id){
+        toast(`Servizio salvato · pagamento ${billing.created?'creato':'aggiornato'} correttamente`);
+      }else{
+        toast('Servizio salvato. Nessuna rata dovuta nel periodo corrente.');
+      }
+
+      syncPayments(true).catch(err=>console.warn('Sync pagamenti secondario:',err));
       clientProfile(client.id);
     }catch(e){toast(e.message)}
   });
