@@ -42,7 +42,7 @@ function clientAnagraphicForm(client=null){
     ${fieldHtml('email','Email','email',c.email||'')}
     ${fieldHtml('address','Indirizzo','text',c.address||'',1)}
     ${fieldHtml('vat','P.IVA / Codice fiscale','text',c.vat||'')}
-    ${fieldHtml('status','Stato','select:Attivo|Pausa|Disattivato|Terminato|Perso',c.status||'Attivo')}
+    ${fieldHtml('status','Stato','select:Lead|Attivo|Pausa|Disattivato|Terminato|Perso',c.status||'Attivo')}
     ${fieldHtml('relationship_type','Rapporto','select:Mensile|Una tantum|A progetto|Annuale|Misto|Personalizzato|Da definire',c.relationship_type||'Da definire')}
     ${fieldHtml('source','Canale acquisizione','text',c.source||'')}
     ${fieldHtml('notes','Note interne','textarea',c.notes||'',1)}
@@ -54,7 +54,7 @@ function clientAnagraphicForm(client=null){
       let id=client?.id;
       if(id)await api('/api/data/clients/'+id,{method:'PUT',body:JSON.stringify(data)});
       else{const r=await api('/api/data/clients',{method:'POST',body:JSON.stringify(data)});id=r.id}
-      closeModal();await loadClients();toast(client?.id?'Cliente aggiornato':'Cliente creato. Ora configura i servizi.');clientProfile(Number(id));
+      closeModal();await loadClients();await syncPayments(true).catch(()=>{});toast(client?.id?'Cliente aggiornato':'Cliente creato. Ora configura i servizi.');clientProfile(Number(id));
     }catch(e){toast(e.message)}
   });
 }
@@ -70,7 +70,7 @@ async function clientProfile(id){
       <span><small>Decorrenza</small><b>${x.start_date?fmtDate(x.start_date):'—'}${x.end_date?` → ${fmtDate(x.end_date)}`:''}</b></span>
       <span><small>Scadenza</small><b>${x.due_date?fmtDate(x.due_date):x.billing_day?`giorno ${x.billing_day}`:'—'}</b></span></div>
       ${note.social?`<div class="small muted" style="margin-top:8px">Social: ${Number(note.social.posts||0)} post/caroselli · ${Number(note.social.reels||0)} reel · ${Number(note.social.stories||0)} stories</div>`:''}</div>
-      <div class="client-service-actions"><button class="btn btn-ghost editClientService" data-id="${x.id}">Modifica</button><button class="btn btn-danger deleteClientService" data-id="${x.id}">Rimuovi</button></div>
+      <div class="client-service-actions">${['Attivo','Sospeso'].includes(String(x.status||'Attivo'))?`<button class="btn btn-ghost toggleClientService" data-id="${x.id}" data-next="${String(x.status||'Attivo')==='Sospeso'?'Attivo':'Sospeso'}">${String(x.status||'Attivo')==='Sospeso'?'Riprendi':'Pausa'}</button>`:''}<button class="btn btn-ghost editClientService" data-id="${x.id}">Modifica</button><button class="btn btn-danger deleteClientService" data-id="${x.id}">Rimuovi</button></div>
     </div>`}).join('');
 
     const paymentRows=(d.payments||[]).slice(0,20).map(p=>`<tr><td>${p.service_name?esc(p.service_name):'<span class="muted">Generale</span>'}</td><td>${fmtDate(p.due_date)}</td><td>${fmtEUR(p.amount)}</td><td>${statusBadge(p.status)}</td><td>${fmtEUR(p.paid_amount||0)}</td><td><strong>${fmtEUR(p.residual_amount||0)}</strong></td></tr>`).join('');
@@ -81,7 +81,7 @@ async function clientProfile(id){
     const reportRows=(d.reports||[]).slice(0,6).map(x=>`<div class="client-history-row"><span><strong>${esc(x.title||'Report')}</strong><small>${esc(x.period||'')}</small></span><button class="btn btn-ghost editClientReport" data-id="${x.id}">Modifica</button></div>`).join('');
     const documentRows=(d.documents||[]).slice(0,6).map(x=>`<div class="client-history-row"><span><strong>${esc(x.name||'Documento')}</strong><small>${esc(x.category||'Altro')} · ${fmtDate(x.created_date)}</small></span><span class="badge info">File</span></div>`).join('');
 
-    $('#content').innerHTML=`<div class="page-head client-profile-head"><div><button class="btn btn-ghost" id="backClients">← Clienti</button><div class="eyebrow">SCHEDA CLIENTE</div><h1>${esc(c.name)}</h1><p>${esc(c.contact_name||'')}${c.email?` · ${esc(c.email)}`:''}${c.phone?` · ${esc(c.phone)}`:''}</p></div><div class="page-head-actions"><button class="btn btn-ghost" id="editClientProfile">Modifica anagrafica</button><button class="btn btn-primary" id="addClientService">＋ Servizio</button></div></div>
+    $('#content').innerHTML=`<div class="page-head client-profile-head"><div><button class="btn btn-ghost" id="backClients">← Clienti</button><div class="eyebrow">SCHEDA CLIENTE</div><h1>${esc(c.name)}</h1><p>${esc(c.contact_name||'')}${c.email?` · ${esc(c.email)}`:''}${c.phone?` · ${esc(c.phone)}`:''}</p></div><div class="page-head-actions profile-head-actions"><label class="inline-status-control"><span>Stato</span><select class="select" id="clientStatusQuick"><option value="Lead" ${c.status==='Lead'?'selected':''}>Lead</option><option value="Attivo" ${c.status==='Attivo'?'selected':''}>Cliente attivo</option><option value="Pausa" ${c.status==='Pausa'?'selected':''}>In pausa</option><option value="Disattivato" ${c.status==='Disattivato'?'selected':''}>Disattivato</option><option value="Terminato" ${c.status==='Terminato'?'selected':''}>Terminato</option><option value="Perso" ${c.status==='Perso'?'selected':''}>Perso</option></select></label><button class="btn btn-ghost" id="editClientProfile">Modifica anagrafica</button><button class="btn btn-primary" id="addClientService">＋ Servizio</button></div></div>
     <div class="grid grid-kpi client-profile-kpis">${kpi('Incassato',fmtEUR(s.income||0),'Entrate attribuite')}${kpi('Da incassare',fmtEUR(s.open||0),'Residui aperti')}${kpi('Scaduto',fmtEUR(s.overdue||0),'Da recuperare')}${kpi('MRR equivalente',fmtEUR(c.monthly_value||0),'Servizi ricorrenti')}${kpi('Servizi attivi',s.active_services||0,'Ricorrenti + progetti')}${kpi('Netto cliente',fmtEUR(s.net||0),'Entrate − uscite')}</div>
     <div class="grid two-col client-profile-grid" style="margin-top:16px">
       <section class="card"><div class="section-title"><div><h2>Anagrafica</h2><span>Dati principali del rapporto</span></div></div><div class="profile-data-grid">
@@ -99,11 +99,13 @@ async function clientProfile(id){
 
     $('#backClients').onclick=()=>clientsPage();
     $('#editClientProfile').onclick=()=>clientAnagraphicForm(c);
+    $('#clientStatusQuick').onchange=async e=>{const status=e.target.value;try{await api('/api/data/clients/'+c.id,{method:'PUT',body:JSON.stringify({status})});await loadClients();await syncPayments(true);toast('Stato cliente aggiornato');clientProfile(c.id)}catch(err){toast(err.message);clientProfile(c.id)}};
     $('#addClientService').onclick=$('#addClientService2').onclick=()=>clientServiceForm(c,null,d.services||[]);
     $('#clientNewAppointment').onclick=()=>appointmentForm({client_id:c.id,appointment_date:today()});
     $('#clientNewQuote').onclick=()=>{window.effeQuoteContext={client_id:c.id};navigate('quotes')};
     $('#clientOpenPayments').onclick=()=>navigate('payments');
     $('#clientOpenReports').onclick=()=>navigate('reports');
+    qsa('.toggleClientService').forEach(b=>b.onclick=async()=>{const next=b.dataset.next;try{await api('/api/data/client_services/'+b.dataset.id,{method:'PUT',body:JSON.stringify({status:next})});await syncPayments(true);await loadClients();toast(next==='Sospeso'?'Servizio messo in pausa':'Servizio riattivato');clientProfile(c.id)}catch(err){toast(err.message)}});
     qsa('.editClientService').forEach(b=>b.onclick=()=>clientServiceForm(c,(d.services||[]).find(x=>String(x.id)===String(b.dataset.id)),d.services||[]));
     qsa('.deleteClientService').forEach(b=>b.onclick=async()=>{if(!confirm('Rimuovere questo servizio? Le rate aperte non incassate verranno eliminate; lo storico incassato resta conservato.'))return;await api('/api/data/client_services/'+b.dataset.id,{method:'DELETE'});await syncPayments(true);await loadClients();toast('Servizio rimosso');clientProfile(c.id)});
     qsa('.openClientQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
