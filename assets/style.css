@@ -122,3 +122,101 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 .gcal-event.dragging,.gcal-timed-event.dragging{opacity:.35}.gcal-month-cell.drop-target,.gcal-hour-slot.drop-target{background:rgba(23,105,255,.11);box-shadow:inset 0 0 0 1px rgba(49,162,255,.45)}
 
 .quote-doc-acceptance{margin-top:34px;padding-top:24px;border-top:1px solid #dfe6ef}.quote-doc-acceptance>div:first-child small{font-size:10px;letter-spacing:.12em;color:#6b7b90;font-weight:800}.quote-doc-acceptance h2{margin:5px 0 8px}.quote-doc-acceptance p{color:#53647a;line-height:1.55}.quote-signature-grid{display:grid;grid-template-columns:1fr 1.5fr;gap:22px 26px;margin-top:30px}.quote-signature-grid>div{display:grid;gap:16px}.quote-signature-grid span{font-size:11px;color:#6b7b90}.quote-signature-grid i{display:block;height:1px;background:#9ba9bb}.quote-signature-grid .signature-wide{grid-column:1/-1}.quote-accepted-stamp{margin-top:24px;border:1px solid #8bc7ad;background:#f0fbf6;border-radius:14px;padding:16px;color:#1f6b4a;display:grid;gap:4px;max-width:380px}.quote-accepted-stamp strong{font-size:18px}.quote-accepted-stamp span,.quote-accepted-stamp small{font-size:12px}
+
+
+/* v32.5 — controlli operativi */
+.profile-head-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.inline-status-control{display:grid;gap:5px;min-width:170px}
+.inline-status-control>span{font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.inline-status-control .select{min-width:170px}
+.client-service-actions .btn{min-width:84px}
+
+/* v32.5 — mobile first */
+@media(max-width:760px){
+  .content{padding:18px 14px 96px}
+  .page-head{gap:14px;align-items:stretch}
+  .page-head>div:first-child{min-width:0}
+  .page-head h1{font-size:28px;line-height:1.08}
+  .page-head p{font-size:14px;line-height:1.45}
+  .page-head-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .page-head-actions .btn{width:100%;justify-content:center}
+  .profile-head-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .inline-status-control{grid-column:1/-1;width:100%;min-width:0}
+  .inline-status-control .select{width:100%;min-width:0}
+
+  .grid.grid-kpi,.client-profile-kpis,.crm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+  .kpi{padding:14px!important}
+  .kpi .value{font-size:24px!important}
+  .kpi .hint{font-size:10px}
+  .two-col,.client-profile-grid,.client-admin-grid{grid-template-columns:1fr!important}
+  .card{border-radius:16px}
+  .section-title{align-items:flex-start;gap:10px}
+  .section-title>.page-head-actions{display:flex;overflow-x:auto;padding-bottom:2px}
+  .section-title>.page-head-actions .btn{min-width:max-content}
+
+  .client-service-card{padding:14px;gap:12px}
+  .client-service-title{align-items:flex-start}
+  .client-service-meta{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .client-service-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .client-service-actions .btn{width:100%;min-width:0}
+  .profile-data-grid{grid-template-columns:1fr!important}
+  .client-action-grid{grid-template-columns:1fr 1fr}
+  .client-history-row{align-items:flex-start;flex-wrap:wrap}
+  .client-history-row>span:last-child,.client-history-row>b{margin-left:auto}
+
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-left:-4px;margin-right:-4px;padding-bottom:4px}
+  .table{min-width:720px}
+  .table th,.table td{padding:11px 10px;font-size:12px}
+  .table td .btn{margin:2px 2px 2px 0;white-space:nowrap}
+  .client-value-table{min-width:820px}
+  .crm-pipeline{overflow-x:auto;display:flex!important;gap:10px;padding-bottom:8px}
+  .crm-stage{min-width:150px;flex:0 0 150px}
+
+  .gcal-page-head .page-head-actions{grid-template-columns:1fr 1fr}
+  .gcal-toolbar{padding:10px;gap:10px}
+  .gcal-nav{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center}
+  .gcal-nav h2{font-size:15px;line-height:1.25;margin:0 0 0 2px;white-space:normal}
+  .appointment-view-switch{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+  .appointment-view-btn{padding:9px 5px;font-size:11px}
+  .gcal-layout{display:block}
+  .gcal-main{overflow:auto;border-radius:14px}
+  .gcal-side{margin-top:12px;position:static}
+  .gcal-time-wrap:has(.gcal-time-head.single){min-width:0!important}
+  .gcal-time-head.single{grid-template-columns:50px 1fr}
+  .gcal-time-body{grid-template-columns:50px minmax(0,1fr);height:840px}
+  .gcal-time-wrap:has(.gcal-time-head.single) .gcal-time-columns{min-width:0}
+  .gcal-time-wrap:has(.gcal-time-head.single) .gcal-time-column{min-width:0}
+  .gcal-time-wrap:not(:has(.single)){min-width:720px}
+  .gcal-hours>div{padding-right:5px;font-size:9px}
+  .gcal-timed-event{padding:5px 6px}
+  .gcal-timed-event strong{font-size:10px}
+  .gcal-timed-event span,.gcal-timed-event small{font-size:9px}
+
+  .gcal-month{min-width:0!important}
+  .gcal-weekdays>div{padding:7px 2px;font-size:9px}
+  .gcal-month-cell{min-height:68px;padding:3px}
+  .gcal-day-number{width:24px;height:24px;font-size:10px;margin-bottom:3px}
+  .gcal-day-events{gap:2px}
+  .gcal-month-cell .gcal-event{height:6px;min-height:6px;padding:0;border:0;border-radius:999px;font-size:0}
+  .gcal-month-cell .gcal-event span{display:none}
+  .gcal-more{font-size:8px;padding:1px}
+
+  .quote-editor-layout{display:block}
+  .quote-editor-side{margin-bottom:12px}
+  .quote-side-sticky{position:static}
+  .quote-item-grid{grid-template-columns:1fr!important}
+  .quote-item-name,.quote-item-desc,.quote-custom-frequency{grid-column:1!important}
+  .quote-list-actions{display:grid;grid-template-columns:1fr 1fr}
+  .quote-list-actions .btn{width:100%}
+  .modal{max-height:92dvh}
+  .modal-body{overflow:auto}
+}
+
+@media(max-width:430px){
+  .grid.grid-kpi,.client-profile-kpis,.crm-kpis{grid-template-columns:1fr 1fr!important}
+  .client-action-grid{grid-template-columns:1fr}
+  .profile-head-actions{grid-template-columns:1fr}
+  .inline-status-control{grid-column:auto}
+  .client-service-meta{grid-template-columns:1fr!important}
+  .client-service-actions{grid-template-columns:1fr 1fr}
+}
