@@ -80,10 +80,11 @@ async function create(req,db,t){
   const q=`INSERT INTO ${t} (${cols.join(',')}) VALUES (${cols.map(()=>'?').join(',')})`;
   const r=await db.prepare(q).bind(...vals).run();
   const id=r.meta.last_row_id;
-  if(t==='client_services')await recalcClientBilling(db,Number(data.client_id));
+  let billing=null;
+  if(t==='client_services'){await recalcClientBilling(db,Number(data.client_id));billing=await ensureServicePayment(db,id)}
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
-  return Response.json({ok:true,id,converted_client_id});
+  return Response.json({ok:true,id,converted_client_id,billing});
 }
 
 async function update(req,db,t,id){
@@ -109,10 +110,11 @@ async function update(req,db,t,id){
     const restart=new Date().toISOString().slice(0,10);
     try{await db.prepare("UPDATE client_services SET billing_restart_date=?,updated_at=CURRENT_TIMESTAMP WHERE client_id=? AND billing_type='Ricorrente' AND COALESCE(status,'Attivo')='Attivo'").bind(restart,id).run()}catch{}
   }
-  if(t==='client_services'&&serviceClientId)await recalcClientBilling(db,serviceClientId);
+  let billing=null;
+  if(t==='client_services'&&serviceClientId){await recalcClientBilling(db,serviceClientId);billing=await ensureServicePayment(db,Number(id))}
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
-  return Response.json({ok:true,converted_client_id});
+  return Response.json({ok:true,converted_client_id,billing});
 }
 
 async function convertLeadIfNeeded(db,id){
@@ -181,6 +183,72 @@ async function recalcClientBilling(db,clientId){
   if(!rows.length)return; // client legacy: mantiene il canone storico finché non viene migrato ai servizi.
   const monthly=rows.reduce((sum,row)=>sum+recurringMonthlyEquivalent(row),0);
   await db.prepare('UPDATE clients SET monthly_value=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(Math.round(monthly*100)/100,clientId).run();
+}
+
+
+function ym(v){if(!v)return null;const m=String(v).match(/^(\d{4})-(\d{2})/);return m?`${m[1]}-${m[2]}`:null}
+function lastDayOfMonth(y,m){return new Date(Date.UTC(y,m,0)).getUTCDate()}
+function dueFor(period,day){const [y,m]=period.split('-').map(Number),d=Math.min(Math.max(Number(day||30),1),lastDayOfMonth(y,m));return `${period}-${String(d).padStart(2,'0')}`}
+function payStatus(due,today){return due<today?'Scaduto':'Da pagare'}
+async function ensureServicePayment(db,serviceId){
+  const s=await db.prepare(`
+    SELECT cs.*,c.status client_status,c.package_start_date,c.package_end_date,c.billing_day client_billing_day,
+      COALESCE(cs.custom_name,svc.name,'Servizio') service_name
+    FROM client_services cs
+    JOIN clients c ON c.id=cs.client_id
+    LEFT JOIN services svc ON svc.id=cs.service_id
+    WHERE cs.id=?
+  `).bind(serviceId).first();
+  if(!s)return {created:0,updated:0,removed:0,reason:'service-not-found'};
+
+  const activeClient=String(s.client_status||'')==='Attivo';
+  const activeService=!/terminat|annull|sospes|inattiv/i.test(String(s.status||'Attivo'));
+  const automatic=Number(s.auto_billing??1)===1;
+  const amount=Math.max(0,Number(s.price||0))*Math.max(1,Number(s.quantity||1));
+  if(!activeClient||!activeService||!automatic||amount<=0){
+    const r=await db.prepare("DELETE FROM payments WHERE client_service_id=? AND auto_generated=1 AND status NOT IN ('Pagato','Parzialmente pagato','Annullato')").bind(serviceId).run();
+    return {created:0,updated:0,removed:Number(r.meta?.changes||0),reason:'inactive-or-manual'};
+  }
+
+  const today=new Date().toISOString().slice(0,10),period=today.slice(0,7);
+  const isProject=/progetto|una tantum/i.test(String(s.billing_type||''));
+  const isRecurring=String(s.billing_type||'').toLowerCase()==='ricorrente';
+
+  if(isProject){
+    const due=String(s.due_date||s.start_date||today).slice(0,10),p=ym(due)||period,reference=`SVC-${serviceId}-PROJECT`;
+    const existing=await db.prepare("SELECT * FROM payments WHERE client_service_id=? AND auto_generated=1 AND type='Progetto' ORDER BY id LIMIT 1").bind(serviceId).first();
+    if(existing){
+      if(!['Pagato','Parzialmente pagato','Annullato'].includes(String(existing.status||''))){
+        await db.prepare("UPDATE payments SET amount=?,due_date=?,status=?,reference=?,period=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+          .bind(amount,due,payStatus(due,today),reference,p,existing.id).run();
+        return {created:0,updated:1,removed:0,payment_id:existing.id};
+      }
+      return {created:0,updated:0,removed:0,payment_id:existing.id,reason:'historical'};
+    }
+    const r=await db.prepare(`INSERT INTO payments(client_id,client_service_id,type,amount,due_date,status,reference,period,auto_generated,notes)
+      VALUES(?,?,?,?,?,?,?,?,1,?)`).bind(s.client_id,serviceId,'Progetto',amount,due,payStatus(due,today),reference,p,`Servizio: ${s.service_name}`).run();
+    return {created:1,updated:0,removed:0,payment_id:r.meta.last_row_id};
+  }
+
+  if(isRecurring){
+    const start=ym(s.billing_restart_date)||ym(s.start_date)||ym(s.package_start_date)||period;
+    const end=ym(s.end_date)||ym(s.package_end_date);
+    if(start>period||end&&end<period)return {created:0,updated:0,removed:0,reason:'outside-period'};
+    const due=dueFor(period,s.billing_day||s.client_billing_day||30),reference=`SVC-${serviceId}-${period}`;
+    const existing=await db.prepare("SELECT * FROM payments WHERE client_service_id=? AND period=? AND auto_generated=1 ORDER BY id LIMIT 1").bind(serviceId,period).first();
+    if(existing){
+      if(!['Pagato','Parzialmente pagato','Annullato'].includes(String(existing.status||''))){
+        await db.prepare("UPDATE payments SET amount=?,due_date=?,status=?,type='Canone',reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+          .bind(amount,due,payStatus(due,today),reference,existing.id).run();
+        return {created:0,updated:1,removed:0,payment_id:existing.id};
+      }
+      return {created:0,updated:0,removed:0,payment_id:existing.id,reason:'historical'};
+    }
+    const r=await db.prepare(`INSERT INTO payments(client_id,client_service_id,type,amount,due_date,status,reference,period,auto_generated,notes)
+      VALUES(?,?,?,?,?,?,?,?,1,?)`).bind(s.client_id,serviceId,'Canone',amount,due,payStatus(due,today),reference,period,`Servizio ricorrente: ${s.service_name} · ${s.recurrence||'Mensile'}`).run();
+    return {created:1,updated:0,removed:0,payment_id:r.meta.last_row_id};
+  }
+  return {created:0,updated:0,removed:0,reason:'billing-type-missing'};
 }
 
 function normalize(v){return v===''?null:v}
