@@ -15,6 +15,35 @@ const TABLES={
   appointments:['client_id','lead_id','title','appointment_date','start_time','end_time','type','status','location','phone','notes']
 };
 
+async function schemaColumns(db,table){
+  const r=await db.prepare(`PRAGMA table_info(${table})`).all();
+  return new Set((r.results||[]).map(x=>String(x.name)));
+}
+async function ensureColumns(db,table,defs){
+  const have=await schemaColumns(db,table);
+  for(const [name,type] of defs){
+    if(have.has(name))continue;
+    try{await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`).run()}
+    catch(e){if(!/duplicate column/i.test(String(e?.message||e)))throw e}
+  }
+}
+async function ensureBillingSchema(db){
+  await ensureColumns(db,'clients',[
+    ['auto_billing','INTEGER DEFAULT 1'],['billing_day','INTEGER DEFAULT 30'],
+    ['start_date','TEXT'],['end_date','TEXT'],['package_start_date','TEXT'],['package_end_date','TEXT'],
+    ['created_at','TEXT'],['updated_at','TEXT']
+  ]);
+  await ensureColumns(db,'client_services',[
+    ['billing_type','TEXT'],['recurrence','TEXT'],['start_date','TEXT'],['end_date','TEXT'],['due_date','TEXT'],
+    ['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT'],['billing_restart_date','TEXT'],
+    ['created_at','TEXT'],['updated_at','TEXT']
+  ]);
+  await ensureColumns(db,'payments',[
+    ['period','TEXT'],['auto_generated','INTEGER DEFAULT 0'],['client_service_id','INTEGER'],
+    ['created_at','TEXT'],['updated_at','TEXT']
+  ]);
+}
+
 export async function onRequest({request,env,params}){
   if(!env.DB)return Response.json({error:'Binding D1 DB mancante'},{status:500});
   const parts=(params.path||[]),table=parts[0],id=parts[1];
@@ -64,6 +93,7 @@ function orderField(t){return ({payments:'due_date',invoices:'issue_date',transa
 
 async function create(req,db,t){
   const data=await req.json();
+  if(t==='client_services')await ensureBillingSchema(db);
   if(t==='client_services'){
     if(data.status===undefined)data.status='Attivo';
     if(data.auto_billing===undefined)data.auto_billing=1;
@@ -80,15 +110,19 @@ async function create(req,db,t){
   const q=`INSERT INTO ${t} (${cols.join(',')}) VALUES (${cols.map(()=>'?').join(',')})`;
   const r=await db.prepare(q).bind(...vals).run();
   const id=r.meta.last_row_id;
-  let billing=null;
-  if(t==='client_services'){await recalcClientBilling(db,Number(data.client_id));billing=await ensureServicePayment(db,id)}
+  let billing=null,billing_error=null;
+  if(t==='client_services'){
+    await recalcClientBilling(db,Number(data.client_id));
+    try{billing=await ensureServicePayment(db,id)}catch(e){billing_error=String(e?.message||e)}
+  }
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
-  return Response.json({ok:true,id,converted_client_id,billing});
+  return Response.json({ok:true,id,converted_client_id,billing,billing_error});
 }
 
 async function update(req,db,t,id){
   const data=await req.json();
+  if(t==='client_services')await ensureBillingSchema(db);
   let serviceClientId=null,oldClientStatus=null;
   if(t==='clients'){
     const oldClient=await db.prepare('SELECT status FROM clients WHERE id=?').bind(id).first();
@@ -110,11 +144,14 @@ async function update(req,db,t,id){
     const restart=new Date().toISOString().slice(0,10);
     try{await db.prepare("UPDATE client_services SET billing_restart_date=?,updated_at=CURRENT_TIMESTAMP WHERE client_id=? AND billing_type='Ricorrente' AND COALESCE(status,'Attivo')='Attivo'").bind(restart,id).run()}catch{}
   }
-  let billing=null;
-  if(t==='client_services'&&serviceClientId){await recalcClientBilling(db,serviceClientId);billing=await ensureServicePayment(db,Number(id))}
+  let billing=null,billing_error=null;
+  if(t==='client_services'&&serviceClientId){
+    await recalcClientBilling(db,serviceClientId);
+    try{billing=await ensureServicePayment(db,Number(id))}catch(e){billing_error=String(e?.message||e)}
+  }
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
-  return Response.json({ok:true,converted_client_id,billing});
+  return Response.json({ok:true,converted_client_id,billing,billing_error});
 }
 
 async function convertLeadIfNeeded(db,id){
@@ -191,6 +228,7 @@ function lastDayOfMonth(y,m){return new Date(Date.UTC(y,m,0)).getUTCDate()}
 function dueFor(period,day){const [y,m]=period.split('-').map(Number),d=Math.min(Math.max(Number(day||30),1),lastDayOfMonth(y,m));return `${period}-${String(d).padStart(2,'0')}`}
 function payStatus(due,today){return due<today?'Scaduto':'Da pagare'}
 async function ensureServicePayment(db,serviceId){
+  await ensureBillingSchema(db);
   const s=await db.prepare(`
     SELECT cs.*,c.status client_status,c.package_start_date,c.package_end_date,c.billing_day client_billing_day,
       COALESCE(cs.custom_name,svc.name,'Servizio') service_name
