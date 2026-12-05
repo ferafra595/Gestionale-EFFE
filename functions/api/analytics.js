@@ -80,9 +80,12 @@ export async function onRequestGet({env}){
     const activeSv=configured.filter(activeService),recurring=activeSv.filter(isRecurring),projectsSv=activeSv.filter(isProject);
     const pp=payments.filter(x=>String(x.client_id)===cid),tx=transactions.filter(x=>String(x.client_id)===cid),inv=invoices.filter(x=>String(x.client_id)===cid),ct=contracts.filter(x=>String(x.client_id)===cid&&x.end_date).sort((a,b)=>String(a.end_date).localeCompare(String(b.end_date)))[0];
 
-    const currentMRR=serviceAware
-      ?recurring.filter(s=>(!s.start_date||String(s.start_date)<=now)&&(!s.end_date||String(s.end_date)>=now)).reduce((sum,s)=>sum+amountOf(s)/recurrenceStep(s.recurrence),0)
-      :(normalizeStatus(client.status)==='Attivo'&&!paused(client.id,currentPeriod)?n(client.monthly_value):0);
+    const clientIsActive=normalizeStatus(client.status)==='Attivo';
+    const currentMRR=clientIsActive&&!paused(client.id,currentPeriod)
+      ?(serviceAware
+        ?recurring.filter(s=>(!s.start_date||String(s.start_date)<=now)&&(!s.billing_restart_date||String(s.billing_restart_date)<=now)&&(!s.end_date||String(s.end_date)>=now)).reduce((sum,s)=>sum+amountOf(s)/recurrenceStep(s.recurrence),0)
+        :n(client.monthly_value))
+      :0;
 
     const scheduledForPeriod=period=>pp.filter(p=>String(p.period||monthOf(p.due_date)||'')===period&&String(p.status||'')!=='Annullato');
     const monthPayments=scheduledForPeriod(currentPeriod);
@@ -100,6 +103,7 @@ export async function onRequestGet({env}){
     const cashOutCurrentMonth=tx.filter(x=>x.direction==='Uscita'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
 
     const projectionForRange=(startPeriod,endPeriod)=>{
+      if(!clientIsActive)return {recurring:0,oneTime:0,total:0};
       let recurringValue=0,oneTimeValue=0;
       if(serviceAware){
         for(const s of recurring)recurringValue+=recurringPeriods(s,client,startPeriod,endPeriod).length*amountOf(s);
