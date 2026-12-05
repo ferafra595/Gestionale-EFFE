@@ -16,14 +16,14 @@ Gestionale interno di EFFE Digital Strategy.
 EFFE OS gestisce:
 
 - Dashboard agenzia e KPI
-- Appuntamenti con vista mese / settimana / giorno
-- CRM Lead e conversione Lead → Cliente
-- Clienti, pacchetti e sospensioni canone
+- Calendario stile Google Calendar con vista mese / settimana / giorno e drag & drop
+- CRM Lead con scheda dedicata, preventivi/appuntamenti collegati e conversione Lead → Cliente
+- Scheda cliente completa con servizi multipli ricorrenti / progetto, amministrazione e storico
 - Servizi
-- Preventivi professionali con 3 template, voci dettagliate, sconto % o €, anteprima e PDF
+- Preventivi professionali collegati a clienti/lead, accettazione, 3 template, sconto % o €, anteprima e PDF
 - Contratti
 - Fatture
-- Pagamenti automatici
+- Pagamenti automatici separati per singolo servizio
 - Acconti, saldi e residui
 - Entrate / Uscite
 - Abbonamenti e costi ricorrenti
@@ -112,7 +112,7 @@ Gli acconti sono registrati in `payment_receipts` e generano il relativo movimen
 
 Prima di modificare logiche finanziarie eseguire la checklist in `docs/qa-regression.md`.
 
-L'architettura corrente è descritta in `docs/architecture-v31.md`.
+L'architettura corrente è descritta in `docs/architecture-v32.md`.
 
 ## Deploy
 
