@@ -138,7 +138,8 @@ async function remove(db,t,id){
   if(t==='client_services'){
     const row=await db.prepare('SELECT client_id FROM client_services WHERE id=?').bind(id).first();
     serviceClientId=Number(row?.client_id||0);
-    // Keep historical payments: detach the service instead of deleting financial history.
+    // Elimina solo rate automatiche completamente aperte. Incassi e storico restano conservati.
+    await db.prepare("DELETE FROM payments WHERE client_service_id=? AND auto_generated=1 AND status NOT IN ('Pagato','Parzialmente pagato','Annullato')").bind(id).run();
     await db.prepare('UPDATE payments SET client_service_id=NULL WHERE client_service_id=?').bind(id).run();
   }
   if(t==='payments'){
