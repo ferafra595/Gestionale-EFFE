@@ -99,7 +99,7 @@ async function clientProfile(id){
     $('#clientOpenReports').onclick=()=>navigate('reports');
     $$('.editClientService').forEach(b=>b.onclick=()=>clientServiceForm(c,(d.services||[]).find(x=>String(x.id)===String(b.dataset.id)),d.services||[]));
     $$('.deleteClientService').forEach(b=>b.onclick=async()=>{if(!confirm('Rimuovere questo servizio? Le rate aperte non incassate verranno eliminate; lo storico incassato resta conservato.'))return;await api('/api/data/client_services/'+b.dataset.id,{method:'DELETE'});await syncPayments(true);await loadClients();toast('Servizio rimosso');clientProfile(c.id)});
-    $$('.openClientQuote').forEach(b=>b.onclick=async()=>{const all=(await api('/api/data/quotes')).items||[];quoteEditor(all.find(x=>String(x.id)===String(b.dataset.id)),all)});
+    $('.openClientQuote').forEach(b=>b.onclick=()=>{window.effeQuoteOpenId=Number(b.dataset.id);navigate('quotes')});
     $$('.openClientAppointment').forEach(b=>b.onclick=()=>appointmentForm((d.appointments||[]).find(x=>String(x.id)===String(b.dataset.id))));
     $('#deleteClientProfile').onclick=async()=>{if(!confirm('Eliminare definitivamente questo cliente? Questa azione può scollegare lo storico collegato.'))return;if(!confirm('Conferma finale: eliminare '+c.name+'?'))return;await api('/api/data/clients/'+c.id,{method:'DELETE'});await loadClients();toast('Cliente eliminato');clientsPage()};
   }catch(e){pageLoadError('Scheda cliente',e)}
@@ -129,7 +129,7 @@ async function clientServiceForm(client,item=null,currentServices=[]){
   modal(item?.id?'Modifica servizio':'Aggiungi servizio',body,async()=>{
     const data=Object.fromEntries(new FormData($('#clientServiceFormV32')).entries());
     data.client_id=client.id;data.quantity=Math.max(1,Number(data.quantity||1));data.price=Math.max(0,Number(data.price||0));data.billing_day=Math.min(31,Math.max(1,Number(data.billing_day||30)));data.auto_billing=Number(data.auto_billing||0);
-    if(data.billing_type==='Progetto'){data.recurrence=null;data.end_date=null}else data.due_date=null;
+    if(data.billing_type==='Progetto'){data.recurrence=null;data.end_date=null;data.period='once'}else{data.due_date=null;data.period=({Mensile:'month',Trimestrale:'quarter',Semestrale:'semester',Annuale:'year'})[data.recurrence]||'month'};
     const selected=catalog.find(s=>String(s.id)===String(data.service_id)),name=(data.custom_name||selected?.name||'').toLowerCase();
     if(/social/.test(name)||/social/.test(String(selected?.category||'').toLowerCase())){
       data.notes=JSON.stringify({kind:'social_package',posts:Math.max(0,Number($('#svcPosts').value||0)),reels:Math.max(0,Number($('#svcReels').value||0)),stories:Math.max(0,Number($('#svcStories').value||0)),user_notes:data.notes||''});
