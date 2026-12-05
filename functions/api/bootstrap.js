@@ -28,7 +28,8 @@ export async function onRequestPost({env}){
     added.push(...await addMissing(db,'subscriptions', [['start_date','TEXT'],['closed_date','TEXT'],['auto_expense','INTEGER DEFAULT 1']]));
     added.push(...await addMissing(db,'client_services', [
       ['billing_type','TEXT'],['recurrence','TEXT'],['start_date','TEXT'],['end_date','TEXT'],
-      ['due_date','TEXT'],['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT'],['billing_restart_date','TEXT']
+      ['due_date','TEXT'],['billing_day','INTEGER'],['auto_billing','INTEGER'],['status','TEXT'],['billing_restart_date','TEXT'],
+      ['created_at','TEXT'],['updated_at','TEXT']
     ]));
     added.push(...await addMissing(db,'quotes', [['quote_number','TEXT'],['template',"TEXT DEFAULT 'premium'"],['client_snapshot_json','TEXT'],['totals_json','TEXT'],['notes','TEXT'],['lead_id','INTEGER'],['sent_at','TEXT'],['accepted_at','TEXT'],['rejected_at','TEXT'],['acceptance_notes','TEXT']]));
 
@@ -39,6 +40,7 @@ export async function onRequestPost({env}){
     await db.prepare(`UPDATE clients SET billing_day=30 WHERE billing_day IS NULL OR billing_day<1 OR billing_day>31`).run();
     await db.prepare(`UPDATE subscriptions SET start_date=COALESCE(start_date,renewal_date,date(created_at)) WHERE start_date IS NULL`).run();
     await db.prepare(`UPDATE subscriptions SET auto_expense=1 WHERE auto_expense IS NULL`).run();
+    await db.prepare(`UPDATE client_services SET created_at=COALESCE(created_at,CURRENT_TIMESTAMP),updated_at=COALESCE(updated_at,CURRENT_TIMESTAMP)`).run();
 
     await db.prepare(`CREATE TABLE IF NOT EXISTS payment_receipts(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
