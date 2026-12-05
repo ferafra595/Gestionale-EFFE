@@ -91,7 +91,7 @@ export async function onRequestPost({env}){
           }
           const due=String(service.due_date||service.start_date||today).slice(0,10);
           const period=monthOf(due)||nowPeriod;
-          const existing=byPeriod.get(period)||servicePayments[0];
+          const existing=servicePayments.find(p=>String(p.type||'')==='Progetto');
           const targetStatus=paymentStatus(due,today);
           if(existing){
             if(!['Pagato','Annullato','Parzialmente pagato'].includes(String(existing.status||''))&&
