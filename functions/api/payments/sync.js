@@ -133,6 +133,8 @@ export async function onRequestPost({env}){
         }
 
         for(const pp of valid){
+          const legacyProtected=payments.some(p=>Number(p.client_id)===clientId&&!p.client_service_id&&String(p.period||monthOf(p.due_date)||'')===pp&&['Pagato','Parzialmente pagato'].includes(String(p.status||'')));
+          if(legacyProtected)continue;
           const due=dueDateFor(pp,service.billing_day||client.billing_day||30);
           const targetStatus=paymentStatus(due,today),existing=byPeriod.get(pp);
           if(existing){
