@@ -634,36 +634,103 @@ async function analyticsPage(){
   }catch(e){pageLoadError('Statistiche',e)}
 }
 
+
+function controlRiskBadge(v){
+  const s=String(v||'Da valutare');
+  const cl=s==='Basso'?'ok':s==='Medio'?'warn':s==='Alto'?'danger':'info';
+  return `<span class="badge ${cl}">${esc(s)}</span>`;
+}
 async function controlPage(){
   try{
-    const d=await api('/api/control'),g=d.guide||{},recurring=d.recurringClients||[],projects=d.projects||[],ps=d.projectSummary||{},fr=d.freelance||{};
-    const recurringRows=recurring.map(x=>`<tr><td><strong>${esc(x.name)}</strong><div class="small muted">${esc(x.summary||'')}</div></td><td>${fmtEUR(x.monthly_value)}</td><td>${Number(x.points||0).toFixed(2)}</td><td>${Number(x.pressure||0).toFixed(2)}</td><td>${statusBadge(x.risk)}</td></tr>`).join('');
-    const projectRows=projects.map(x=>{const cls=x.risk==='Alto'?'danger':x.risk==='Medio'?'warn':x.risk==='Basso'?'ok':'info';return `<tr><td><strong>${esc(x.name)}</strong><div class="small muted">${esc(x.client_name)}</div></td><td>${fmtEUR(x.value)}</td><td>${fmtEUR(x.freelanceCost)}</td><td>${fmtEUR(x.internalEstimated)}</td><td><strong>${fmtEUR(x.margin)}</strong></td><td>${x.value>0?Number(x.marginPct).toFixed(1)+'%':'—'}</td><td><span class="badge ${cls}">${esc(x.risk)}</span></td></tr>`}).join('');
+    const d=await api('/api/control'),g=d.guide||{},services=d.recurringServices||[],clients=d.recurringClients||[],projects=d.projects||[],ps=d.projectSummary||{},fr=d.freelance||{};
 
-    $('#content').innerHTML=`<div class="page-head"><div><h1>Controllo Agenzia</h1><p>Controllo economico e operativo separato per servizi ricorrenti e progetti una tantum.</p></div><button class="btn btn-primary" id="goFreelance">Gestisci freelance</button></div>
+    const serviceRows=services.map(x=>`<tr>
+      <td><strong>${esc(x.name)}</strong><div class="small muted">${esc(x.client_name)}${x.category?' · '+esc(x.category):''}</div></td>
+      <td>${esc(x.recurrence||'Mensile')}</td>
+      <td>${fmtEUR(x.monthly_value)}</td>
+      <td>${Number(x.points||0).toFixed(2)}</td>
+      <td>${Number(x.pressure||0).toFixed(2)}</td>
+      <td>${fmtEUR(x.freelanceMonthCost||0)}</td>
+      <td>${fmtEUR(x.marginMonth||0)}</td>
+      <td>${controlRiskBadge(x.risk)}</td>
+    </tr>`).join('');
+
+    const clientRows=clients.map(x=>`<tr>
+      <td><strong>${esc(x.name)}</strong><div class="small muted">${x.services_count||0} servizi · ${esc(x.summary||'')}</div></td>
+      <td>${fmtEUR(x.monthly_value)}</td>
+      <td>${Number(x.points||0).toFixed(2)}</td>
+      <td>${Number(x.pressure||0).toFixed(2)}</td>
+      <td>${fmtEUR(x.freelanceMonthCost||0)}</td>
+      <td>${fmtEUR(x.marginMonth||0)}</td>
+      <td>${controlRiskBadge(x.risk)}</td>
+    </tr>`).join('');
+
+    const projectRows=projects.map(x=>`<tr>
+      <td><strong>${esc(x.name)}</strong><div class="small muted">${esc(x.client_name)}</div></td>
+      <td>${fmtEUR(x.value)}</td>
+      <td>${fmtEUR(x.freelanceCost)}</td>
+      <td>${fmtEUR(x.internalEstimated)}</td>
+      <td><strong>${fmtEUR(x.margin)}</strong></td>
+      <td>${x.value>0?Number(x.marginPct).toFixed(1)+'%':'—'}</td>
+      <td>${controlRiskBadge(x.risk)}</td>
+    </tr>`).join('');
+
+    $('#content').innerHTML=`<div class="page-head"><div><h1>Controllo Agenzia</h1><p>Valutazione distinta tra sostenibilità dei servizi ricorrenti e marginalità dei progetti.</p></div><button class="btn btn-primary" id="goFreelance">Gestisci freelance</button></div>
+
     <div class="grid grid-kpi control-kpis">
-      ${kpi('Ricorrenti analizzati',recurring.length,'Clienti con servizi ricorrenti attivi')}
-      ${kpi('Progetti attivi',ps.count||0,'Servizi a progetto / una tantum')}
-      ${kpi('Valore progetti',fmtEUR(ps.value),'Valore commerciale dei progetti attivi')}
-      ${kpi('Costi freelance progetti',fmtEUR(ps.freelanceCost),'Costi esterni collegati ai progetti')}
-      ${kpi('Margine contribuzione',fmtEUR(ps.margin),'Valore − freelance − costo interno stimato')}
-      ${kpi('Freelance mese',fmtEUR(fr.month),'Pagamenti collaboratori nel mese')}
+      ${kpi('Servizi ricorrenti',services.length,'Valutati singolarmente')}
+      ${kpi('Clienti ricorrenti',clients.length,'Rapporti aggregati')}
+      ${kpi('Progetti attivi',ps.count||0,'Una tantum / progetto')}
+      ${kpi('Valore progetti',fmtEUR(ps.value),'Valore commerciale attivo')}
+      ${kpi('Costi freelance progetti',fmtEUR(ps.freelanceCost),'Costi diretti esterni')}
+      ${kpi('Margine progetti',fmtEUR(ps.margin),'Margine di contribuzione')}
+      ${kpi('Freelance mese',fmtEUR(fr.month),'Pagamenti collaboratori')}
       ${kpi('Incassi scaduti',d.overdue||0,'Pagamenti clienti scaduti')}
-      ${kpi('Lead aperti',d.openLeads||0,'Opportunità commerciali aperte')}
     </div>
 
-    <section class="card" style="margin-top:16px"><div class="section-title"><div><h2>Servizi ricorrenti</h2><span>Carico operativo rapportato al valore mensile equivalente</span></div></div>
-      <div class="table-wrap"><table class="table control-recurring-table"><thead><tr><th>Cliente</th><th>Valore mensile eq.</th><th>Punti lavoro</th><th>Punti / 100 €</th><th>Valutazione</th></tr></thead><tbody>${recurringRows||'<tr><td colspan="5" class="empty">Nessun servizio ricorrente attivo.</td></tr>'}</tbody></table></div>
+    <section class="card" style="margin-top:16px">
+      <div class="section-title"><div><h2>Valutazione servizi ricorrenti</h2><span>Una riga per ogni servizio attivo</span></div></div>
+      <div class="control-project-note">
+        L'indice operativo è <strong>Punti lavoro / 100 € di valore mensile equivalente</strong>.
+        Per trimestrali, semestrali e annuali sia valore sia carico vengono riportati a base mensile.
+        Il costo freelance del mese è mostrato separatamente per capire anche l'effetto sul margine.
+      </div>
+      <div class="table-wrap"><table class="table control-recurring-services-table">
+        <thead><tr><th>Servizio</th><th>Frequenza</th><th>Valore mensile eq.</th><th>Punti lavoro</th><th>Punti / 100 €</th><th>Freelance mese</th><th>Margine diretto mese</th><th>Valutazione</th></tr></thead>
+        <tbody>${serviceRows||'<tr><td colspan="8" class="empty">Nessun servizio ricorrente attivo.</td></tr>'}</tbody>
+      </table></div>
     </section>
 
-    <section class="card" style="margin-top:16px"><div class="section-title"><div><h2>Progetti e una tantum</h2><span>Valutazione economica per margine di contribuzione diretto</span></div></div>
-      <div class="control-project-note">Per i progetti non uso il rapporto carico/canone. Il controllo misura <strong>Valore progetto − costi freelance − costo interno stimato</strong>. È un margine di contribuzione: non include ancora i costi generali dell'agenzia.</div>
-      <div class="table-wrap"><table class="table control-project-table"><thead><tr><th>Progetto</th><th>Valore</th><th>Freelance</th><th>Costo interno stim.</th><th>Margine</th><th>Margine %</th><th>Valutazione</th></tr></thead><tbody>${projectRows||'<tr><td colspan="7" class="empty">Nessun progetto attivo configurato.</td></tr>'}</tbody></table></div>
+    <section class="card" style="margin-top:16px">
+      <div class="section-title"><div><h2>Riepilogo clienti ricorrenti</h2><span>Somma di tutti i servizi ricorrenti dello stesso cliente</span></div></div>
+      <div class="table-wrap"><table class="table control-recurring-clients-table">
+        <thead><tr><th>Cliente</th><th>Valore mensile eq.</th><th>Punti lavoro</th><th>Punti / 100 €</th><th>Freelance mese</th><th>Margine diretto mese</th><th>Valutazione</th></tr></thead>
+        <tbody>${clientRows||'<tr><td colspan="7" class="empty">Nessun cliente con servizi ricorrenti attivi.</td></tr>'}</tbody>
+      </table></div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="section-title"><div><h2>Progetti e una tantum</h2><span>Valutazione economica per margine di contribuzione diretto</span></div></div>
+      <div class="control-project-note">Per i progetti non uso il rapporto carico/canone. Il controllo misura <strong>Valore progetto − costi freelance − costo interno stimato</strong>. “Da valutare” significa che non sono ancora presenti costi diretti sufficienti per assegnare un giudizio economico sensato.</div>
+      <div class="table-wrap"><table class="table control-project-table">
+        <thead><tr><th>Progetto</th><th>Valore</th><th>Freelance</th><th>Costo interno stim.</th><th>Margine</th><th>Margine %</th><th>Valutazione</th></tr></thead>
+        <tbody>${projectRows||'<tr><td colspan="7" class="empty">Nessun progetto attivo configurato.</td></tr>'}</tbody>
+      </table></div>
     </section>
 
     <div class="grid two-col" style="margin-top:16px">
-      <section class="card"><div class="section-title"><div><h2>Gestione Social complessiva</h2><span>Carico mensile equivalente</span></div></div><div class="metric-row"><div class="metric"><b>${d.social?.posts||0}</b><span>post/mese</span></div><div class="metric"><b>${d.social?.reels||0}</b><span>reel/mese</span></div><div class="metric"><b>${d.social?.stories||0}</b><span>storie/mese</span></div><div class="metric"><b>${d.social?.total||0}</b><span>contenuti/mese</span></div></div></section>
-      <section class="card"><div class="section-title"><div><h2>Come leggere le valutazioni</h2></div></div><div class="guide-grid compact"><div class="guide-item"><span class="badge ok">Basso</span><strong>Ricorrente</strong><p>≤ ${g.lowMax||3.5} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine ≥ ${g.projectMarginMedium||60}%.</p></div><div class="guide-item"><span class="badge warn">Medio</span><strong>Ricorrente</strong><p>${g.lowMax||3.5}–${g.mediumMax||6} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine ${g.projectMarginHigh||35}–${g.projectMarginMedium||60}%.</p></div><div class="guide-item"><span class="badge danger">Alto</span><strong>Ricorrente</strong><p>Oltre ${g.mediumMax||6} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine &lt; ${g.projectMarginHigh||35}%.</p></div></div><div class="small muted" style="margin-top:12px">“Da valutare” significa che sul progetto non risultano ancora costi freelance né costi interni stimati: non viene assegnato un giudizio economico artificiale.</div></section>
+      <section class="card">
+        <div class="section-title"><div><h2>Gestione Social complessiva</h2><span>Carico mensile equivalente</span></div></div>
+        <div class="metric-row"><div class="metric"><b>${d.social?.posts||0}</b><span>post/mese</span></div><div class="metric"><b>${d.social?.reels||0}</b><span>reel/mese</span></div><div class="metric"><b>${d.social?.stories||0}</b><span>storie/mese</span></div><div class="metric"><b>${d.social?.total||0}</b><span>contenuti/mese</span></div></div>
+      </section>
+      <section class="card">
+        <div class="section-title"><div><h2>Soglie di valutazione</h2></div></div>
+        <div class="guide-grid compact">
+          <div class="guide-item"><span class="badge ok">Basso</span><strong>Ricorrente</strong><p>≤ ${g.lowMax||3.5} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine ≥ ${g.projectMarginMedium||60}%.</p></div>
+          <div class="guide-item"><span class="badge warn">Medio</span><strong>Ricorrente</strong><p>Tra ${g.lowMax||3.5} e ${g.mediumMax||6} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine tra ${g.projectMarginHigh||35}% e ${g.projectMarginMedium||60}%.</p></div>
+          <div class="guide-item"><span class="badge danger">Alto</span><strong>Ricorrente</strong><p>&gt; ${g.mediumMax||6} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine &lt; ${g.projectMarginHigh||35}%.</p></div>
+        </div>
+      </section>
     </div>`;
     $('#goFreelance').onclick=()=>navigate('freelancers');
   }catch(e){pageLoadError('Controllo Agenzia',e)}
