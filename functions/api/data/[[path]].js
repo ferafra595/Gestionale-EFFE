@@ -12,7 +12,8 @@ const TABLES={
   equipment:['name','category','purchase_cost','purchase_date','warranty_end','serial','status','notes'],
   reports:['client_id','title','period','followers','reach','views','interactions','contents','ad_spend','leads','cpl','worked','wins','improve','next_strategy','social_results_json'],
   documents:['client_id','name','category','storage_key','created_date'],
-  appointments:['client_id','lead_id','title','appointment_date','start_time','end_time','type','status','location','phone','notes']
+  appointments:['client_id','lead_id','title','appointment_date','start_time','end_time','type','status','location','phone','notes'],
+  freelance_payments:['freelancer_name','client_id','client_service_id','date','amount','method','description','notes']
 };
 
 async function schemaColumns(db,table){
@@ -61,11 +62,13 @@ async function list(db,t){
   if(TABLES[t].includes('lead_id'))sql+=`, leads.name AS lead_name, leads.stage AS lead_stage`;
   if(t==='client_services')sql+=`, services.name AS service_name, services.category AS service_category, services.unit AS service_unit`;
   if(t==='payments')sql+=`, client_services.custom_name AS service_custom_name, services.name AS service_name`;
+  if(t==='freelance_payments')sql+=`, COALESCE(client_services.custom_name,services.name) AS service_name`;
   sql+=` FROM ${t}`;
   if(TABLES[t].includes('client_id'))sql+=` LEFT JOIN clients ON clients.id=${t}.client_id`;
   if(TABLES[t].includes('lead_id'))sql+=` LEFT JOIN leads ON leads.id=${t}.lead_id`;
   if(t==='client_services')sql+=` LEFT JOIN services ON services.id=client_services.service_id`;
   if(t==='payments')sql+=` LEFT JOIN client_services ON client_services.id=payments.client_service_id LEFT JOIN services ON services.id=client_services.service_id`;
+  if(t==='freelance_payments')sql+=` LEFT JOIN client_services ON client_services.id=freelance_payments.client_service_id LEFT JOIN services ON services.id=client_services.service_id`;
   sql+=` ORDER BY ${orderField(t)} DESC`;
   const {results}=await db.prepare(sql).all();
   const items=results||[];
@@ -89,7 +92,7 @@ async function list(db,t){
   return Response.json({items});
 }
 
-function orderField(t){return ({payments:'due_date',invoices:'issue_date',transactions:'date',quotes:'issue_date',reports:'period',appointments:'appointment_date'}[t]||'id')}
+function orderField(t){return ({payments:'due_date',invoices:'issue_date',transactions:'date',quotes:'issue_date',reports:'period',appointments:'appointment_date',freelance_payments:'date'}[t]||'id')}
 
 async function create(req,db,t){
   const data=await req.json();
@@ -117,6 +120,7 @@ async function create(req,db,t){
   }
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
+  if(t==='freelance_payments')await syncFreelanceTransaction(db,id);
   return Response.json({ok:true,id,converted_client_id,billing,billing_error});
 }
 
@@ -151,6 +155,7 @@ async function update(req,db,t,id){
   }
   let converted_client_id=null;
   if(t==='leads')converted_client_id=await convertLeadIfNeeded(db,id);
+  if(t==='freelance_payments')await syncFreelanceTransaction(db,Number(id));
   return Response.json({ok:true,converted_client_id,billing,billing_error});
 }
 
@@ -194,6 +199,9 @@ async function remove(db,t,id){
   if(t==='payments'){
     try{await db.prepare('DELETE FROM transactions WHERE payment_id=? OR payment_receipt_id IN (SELECT id FROM payment_receipts WHERE payment_id=?)').bind(id,id).run()}catch{}
     try{await db.prepare('DELETE FROM payment_receipts WHERE payment_id=?').bind(id).run()}catch{}
+  }
+  if(t==='freelance_payments'){
+    try{await db.prepare('DELETE FROM transactions WHERE freelancer_payment_id=?').bind(id).run()}catch{}
   }
   await db.prepare(`DELETE FROM ${t} WHERE id=?`).bind(id).run();
   if(t==='client_services'&&serviceClientId)await recalcClientBilling(db,serviceClientId);
@@ -289,6 +297,26 @@ async function ensureServicePayment(db,serviceId){
     return {created:1,updated:0,removed:0,payment_id:r.meta.last_row_id};
   }
   return {created:0,updated:0,removed:0,reason:'billing-type-missing'};
+}
+
+
+async function syncFreelanceTransaction(db,freelancePaymentId){
+  const fp=await db.prepare(`SELECT fp.*,c.name client_name,COALESCE(cs.custom_name,s.name) service_name
+    FROM freelance_payments fp
+    LEFT JOIN clients c ON c.id=fp.client_id
+    LEFT JOIN client_services cs ON cs.id=fp.client_service_id
+    LEFT JOIN services s ON s.id=cs.service_id
+    WHERE fp.id=?`).bind(freelancePaymentId).first();
+  if(!fp)return;
+  const description=String(fp.description||'').trim()||`Pagamento freelance · ${fp.freelancer_name}${fp.service_name?` · ${fp.service_name}`:''}`;
+  const existing=await db.prepare('SELECT id FROM transactions WHERE freelancer_payment_id=? LIMIT 1').bind(freelancePaymentId).first();
+  if(existing){
+    await db.prepare(`UPDATE transactions SET client_id=?,direction='Uscita',date=?,category='Freelance',amount=?,description=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+      .bind(fp.client_id||null,fp.date,Number(fp.amount||0),description,fp.notes||null,existing.id).run();
+  }else{
+    await db.prepare(`INSERT INTO transactions(client_id,freelancer_payment_id,direction,date,category,amount,description,notes,auto_generated)
+      VALUES(?,?,?,?,?,?,?,?,1)`).bind(fp.client_id||null,freelancePaymentId,'Uscita',fp.date,'Freelance',Number(fp.amount||0),description,fp.notes||null).run();
+  }
 }
 
 function normalize(v){return v===''?null:v}
