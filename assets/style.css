@@ -295,3 +295,21 @@ html,body{width:100%;max-width:100%;overflow-x:hidden}.shell,.main{width:100%;ma
   .control-kpis{grid-template-columns:1fr 1fr}
   .control-project-note{font-size:11px}
 }
+
+
+/* v35 — Controllo Agenzia ricorrenti dettagliato */
+.control-recurring-services-table{min-width:1180px}
+.control-recurring-clients-table{min-width:980px}
+.control-recurring-services-table td:last-child,
+.control-recurring-clients-table td:last-child,
+.control-project-table td:last-child{white-space:nowrap}
+.control-recurring-services-table td:nth-child(3),
+.control-recurring-services-table td:nth-child(6),
+.control-recurring-services-table td:nth-child(7),
+.control-recurring-clients-table td:nth-child(2),
+.control-recurring-clients-table td:nth-child(5),
+.control-recurring-clients-table td:nth-child(6){font-variant-numeric:tabular-nums}
+@media(max-width:800px){
+  .control-recurring-services-table{min-width:1080px}
+  .control-recurring-clients-table{min-width:900px}
+}
