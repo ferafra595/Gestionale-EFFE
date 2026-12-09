@@ -85,7 +85,7 @@ export async function onRequestGet({env}){
 
   const clientsWithStructuredRecurring=new Set(recurringServices.map(x=>String(x.client_id)));
   const legacyRecurringServices=clients
-    .filter(c=>!clientsWithStructuredRecurring.has(String(c.id))&&Number(c.monthly_value||0)>0)
+    .filter(c=>!clientsWithStructuredRecurring.has(String(c.id))&&Number(c.monthly_value||0)>0&&(!c.package_start_date||String(c.package_start_date)<=now)&&(!c.package_end_date||String(c.package_end_date)>=now))
     .map(c=>{
       const sb=legacySocial(c);
       const hasWorkData=sb.posts>0||sb.reels>0||sb.stories>0;
@@ -144,7 +144,7 @@ export async function onRequestGet({env}){
   social.total=social.posts+social.reels+social.stories;
   social.posts=Math.round(social.posts*10)/10;social.reels=Math.round(social.reels*10)/10;social.stories=Math.round(social.stories*10)/10;social.total=Math.round(social.total*10)/10;
 
-  const projectValue=projects.reduce((s,x)=>s+x.value,0),projectFreelance=projects.reduce((s,x)=>s+x.freelanceCost,0),projectMargin=projects.filter(x=>x.risk!=='Da valutare').reduce((s,x)=>s+x.margin,0);
+  const projectValue=projects.reduce((s,x)=>s+x.value,0),projectFreelance=projects.reduce((s,x)=>s+x.freelanceCost,0),evaluableProjects=projects.filter(x=>x.risk!=='Da valutare'),projectEvaluableValue=evaluableProjects.reduce((s,x)=>s+x.value,0),projectMargin=evaluableProjects.reduce((s,x)=>s+x.margin,0);
   const freelanceMonth=freelance.filter(x=>String(x.date||'').slice(0,7)===month).reduce((s,x)=>s+Number(x.amount||0),0);
   const freelanceTotal=freelance.reduce((s,x)=>s+Number(x.amount||0),0);
   const agencyExpensesMonth=expenses.filter(x=>String(x.date||'').slice(0,7)===month).reduce((s,x)=>s+Number(x.amount||0),0);
@@ -153,7 +153,7 @@ export async function onRequestGet({env}){
     recurringServices,recurringClients,clients:recurringClients,projects,
     overdue:Number(or_.results?.[0]?.v||0),packages30:Number(pr.results?.[0]?.v||0),openLeads:Number(lr.results?.[0]?.v||0),
     social,
-    projectSummary:{count:projects.length,value:projectValue,freelanceCost:projectFreelance,margin:projectMargin,marginPct:projectValue>0?projectMargin/projectValue*100:0},
+    projectSummary:{count:projects.length,value:projectValue,evaluableCount:evaluableProjects.length,evaluableValue:projectEvaluableValue,freelanceCost:projectFreelance,margin:projectMargin,marginPct:projectEvaluableValue>0?projectMargin/projectEvaluableValue*100:0},
     freelance:{month:freelanceMonth,total:freelanceTotal,count:freelance.length},
     agencyExpensesMonth,
     guide:{lowMax:LOW_MAX,mediumMax:MEDIUM_MAX,weights:WEIGHTS,projectMarginHigh:PROJECT_MARGIN_HIGH,projectMarginMedium:PROJECT_MARGIN_MEDIUM}
