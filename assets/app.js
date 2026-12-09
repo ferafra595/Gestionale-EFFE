@@ -8,8 +8,8 @@ const fmtDate=v=>v?new Intl.DateTimeFormat('it-IT',{dateStyle:'medium'}).format(
 const today=()=>new Date().toISOString().slice(0,10);
 const monthKey=()=>new Date().toISOString().slice(0,7);
 const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-const icons={dashboard:'⌂',appointments:'◷',leads:'◎',clients:'◈',services:'◫',quotes:'▤',contracts:'▣',invoices:'€',payments:'⇄',expenses:'−',subscriptions:'⟳',equipment:'◆',documents:'▧',reports:'◩',analytics:'∿',control:'✦',deadlines:'◷',settings:'⚙'};
-const nav=[['','dashboard','Dashboard'],['CRM','appointments','Calendario'],['','leads','Lead'],['','clients','Clienti'],['COMMERCIALE','services','Servizi'],['','quotes','Preventivi'],['','contracts','Contratti'],['AMMINISTRAZIONE','invoices','Fatture'],['','payments','Pagamenti'],['','expenses','Entrate / Uscite'],['','subscriptions','Abbonamenti'],['','deadlines','Scadenze'],['AGENZIA','equipment','Attrezzatura'],['','documents','Documenti'],['','reports','Report'],['','analytics','Statistiche'],['','control','Controllo Agenzia'],['','settings','Impostazioni']];
+const icons={dashboard:'⌂',appointments:'◷',leads:'◎',clients:'◈',services:'◫',quotes:'▤',contracts:'▣',invoices:'€',payments:'⇄',expenses:'−',freelancers:'◇',subscriptions:'⟳',equipment:'◆',documents:'▧',reports:'◩',analytics:'∿',control:'✦',deadlines:'◷',settings:'⚙'};
+const nav=[['','dashboard','Dashboard'],['CRM','appointments','Calendario'],['','leads','Lead'],['','clients','Clienti'],['COMMERCIALE','services','Servizi'],['','quotes','Preventivi'],['','contracts','Contratti'],['AMMINISTRAZIONE','invoices','Fatture'],['','payments','Pagamenti'],['','expenses','Entrate / Uscite'],['','freelancers','Freelance'],['','subscriptions','Abbonamenti'],['','deadlines','Scadenze'],['AGENZIA','equipment','Attrezzatura'],['','documents','Documenti'],['','reports','Report'],['','analytics','Statistiche'],['','control','Controllo Agenzia'],['','settings','Impostazioni']];
 const meta={
  clients:{title:'Clienti',desc:'Anagrafica e stato dei rapporti. Canone e durata si gestiscono dal Pacchetto.',entity:'clients',cols:[['name','Cliente'],['status','Stato'],['relationship_type','Rapporto'],['monthly_value','Canone'],['package_start_date','Inizio pacchetto'],['package_end_date','Fine pacchetto']],fields:[['name','Nome cliente','text',1],['contact_name','Referente','text'],['phone','Telefono','text'],['email','Email','email'],['address','Indirizzo','text',1],['vat','P.IVA / CF','text'],['status','Stato','select:Lead|Attivo|Pausa|Disattivato|Terminato|Perso'],['relationship_type','Rapporto','select:Mensile|Una tantum|A progetto|Annuale|A consumo|Personalizzato|Da definire'],['source','Canale acquisizione','text'],['notes','Note','textarea',1]]},
  leads:{title:'CRM Lead',desc:'Dal primo contatto al cliente. Impostando lo stato “Cliente” viene creato automaticamente in Clienti.',entity:'leads',cols:[['name','Lead'],['stage','Fase'],['service_interest','Interesse'],['expected_value','Valore'],['next_contact','Prossimo contatto']],fields:[['name','Nome / attività','text',1],['contact_name','Referente','text'],['phone','Telefono','text'],['email','Email','email'],['source','Origine lead','text'],['service_interest','Servizio interessato','text'],['stage','Fase','select:Nuovo lead|Da contattare|Contattato|Appuntamento|Preventivo|Negoziazione|Cliente|Perso'],['expected_value','Valore previsto','number'],['probability','Probabilità %','number'],['next_contact','Prossimo contatto','date'],['notes','Note','textarea',1]]},
@@ -31,7 +31,7 @@ async function init(){try{state.session=await api('/api/session');if(!state.sess
 function renderLogin(){window.__effeStarted=true;$('#app').innerHTML=`<div class="login-shell"><form class="login-card" id="loginForm"><img class="login-logo" src="/assets/logo-white.png"><h1>EFFE OS</h1><p class="sub">Digital Strategy Management System</p><div class="field"><label>Password amministratore</label><input class="input" id="password" type="password" autocomplete="current-password" required></div><button class="btn btn-primary btn-block">Accedi al gestionale</button><p class="small muted" style="margin-top:16px">Accesso interno EFFE Digital Strategy</p></form></div>`;$('#loginForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/login',{method:'POST',body:JSON.stringify({password:$('#password').value})});location.reload()}catch(err){toast(err.message)}}}
 function renderShell(){window.__effeStarted=true;let sections='';for(const [section,id,label] of nav){if(section)sections+=`<div class="nav-section">${section}</div>`;sections+=`<button class="nav-item" data-page="${id}"><span class="nav-icon">${icons[id]}</span>${label}</button>`}$('#app').innerHTML=`<div class="shell"><aside class="sidebar" id="sidebar"><div class="brand"><img src="/assets/logo-white.png"><div><strong>EFFE OS</strong><small>Digital Strategy</small></div></div>${sections}</aside><main class="main"><header class="topbar"><button class="btn btn-ghost mobile-toggle" id="menuBtn">☰</button><div class="search"><span>⌕</span><input class="input" id="globalSearch" placeholder="Cerca clienti, lead, preventivi..."></div><div class="top-actions"><button class="btn btn-ghost hide-mobile" id="quickAdd">＋ Nuovo</button><button class="btn btn-ghost" id="logout">Esci</button></div></header><div class="content" id="content"></div></main></div>`;qsa('.nav-item').forEach(b=>b.onclick=()=>navigate(b.dataset.page));$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');$('#logout').onclick=async()=>{await api('/api/logout',{method:'POST'});location.reload()};$('#quickAdd').onclick=()=>quickAdd();$('#globalSearch').addEventListener('input',debounce(globalSearch,250))}
 async function loadClients(){const d=await api('/api/data/clients');state.clients=d.items||[]}
-function navigate(page){if(!page)page='dashboard';if(location.hash.slice(1)!==page){location.hash=page;return}state.page=page;qsa('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#sidebar')?.classList.remove('open');if(page==='dashboard')return dashboard();if(page==='appointments')return appointmentsPage();if(page==='leads')return crmPage();if(page==='clients')return clientsPage();if(page==='deadlines')return deadlinesPage();if(page==='payments')return paymentsPage();if(page==='expenses')return financePage();if(page==='subscriptions')return subscriptionsPage();if(page==='quotes')return quotesPage();if(page==='documents')return documentsPage();if(page==='reports')return reportsPage();if(page==='analytics')return analyticsPage();if(page==='control')return controlPage();if(page==='settings')return settingsPage();if(meta[page])return genericPage(page);$('#content').innerHTML='<div class="empty">Sezione in preparazione.</div>'}
+function navigate(page){if(!page)page='dashboard';if(location.hash.slice(1)!==page){location.hash=page;return}state.page=page;qsa('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#sidebar')?.classList.remove('open');if(page==='dashboard')return dashboard();if(page==='appointments')return appointmentsPage();if(page==='leads')return crmPage();if(page==='clients')return clientsPage();if(page==='deadlines')return deadlinesPage();if(page==='payments')return paymentsPage();if(page==='expenses')return financePage();if(page==='freelancers')return freelancersPage();if(page==='subscriptions')return subscriptionsPage();if(page==='quotes')return quotesPage();if(page==='documents')return documentsPage();if(page==='reports')return reportsPage();if(page==='analytics')return analyticsPage();if(page==='control')return controlPage();if(page==='settings')return settingsPage();if(meta[page])return genericPage(page);$('#content').innerHTML='<div class="empty">Sezione in preparazione.</div>'}
 async function copyKiraBriefing(){
   const button=$('#copyKiraBriefing');
   if(button){button.disabled=true;button.textContent='Preparazione briefing…'}
@@ -161,6 +161,61 @@ async function subscriptionsPage(){
     qsa('.delSubscription').forEach(b=>b.onclick=async()=>{if(!confirm('Eliminare definitivamente questo abbonamento? Le spese automatiche già registrate verranno conservate.'))return;await api('/api/data/subscriptions/'+b.dataset.id,{method:'DELETE'});subscriptionsPage();toast('Abbonamento eliminato')});
   }catch(e){pageLoadError('Abbonamenti',e)}
 }
+
+async function freelancersPage(){
+  try{
+    const [fd,sd]=await Promise.all([api('/api/data/freelance_payments'),api('/api/data/client_services')]);
+    const rows=fd.items||[],services=sd.items||[],month=today().slice(0,7);
+    const total=rows.reduce((s,x)=>s+Number(x.amount||0),0);
+    const monthTotal=rows.filter(x=>String(x.date||'').slice(0,7)===month).reduce((s,x)=>s+Number(x.amount||0),0);
+    const names=new Set(rows.map(x=>String(x.freelancer_name||'').trim()).filter(Boolean));
+    const linked=rows.filter(x=>x.client_id).reduce((s,x)=>s+Number(x.amount||0),0);
+    const tableRows=rows.map(x=>`<tr>
+      <td>${fmtDate(x.date)}</td><td><strong>${esc(x.freelancer_name||'—')}</strong></td><td>${esc(x.client_name||'Generale EFFE')}</td>
+      <td>${esc(x.service_name||'—')}</td><td>${fmtEUR(x.amount)}</td><td>${esc(x.method||'—')}</td><td>${esc(x.description||'—')}</td>
+      <td><button class="btn btn-ghost editFreelance" data-id="${x.id}">Modifica</button> <button class="btn btn-danger delFreelance" data-id="${x.id}">Elimina</button></td>
+    </tr>`).join('');
+    $('#content').innerHTML=`<div class="page-head"><div><h1>Freelance</h1><p>Pagamenti effettivi ai collaboratori esterni. Ogni registrazione genera automaticamente un'Uscita collegata al cliente e, se indicato, al servizio/progetto.</p></div><button class="btn btn-primary" id="addFreelance">＋ Pagamento freelance</button></div>
+    <div class="grid grid-kpi">${kpi('Pagato questo mese',fmtEUR(monthTotal),'Costi freelance del mese')}${kpi('Pagato totale',fmtEUR(total),'Storico freelance')}${kpi('Freelance utilizzati',names.size,'Collaboratori distinti')}${kpi('Attribuito a clienti',fmtEUR(linked),'Costi collegati a lavori cliente')}</div>
+    <div class="card" style="margin-top:16px"><div class="section-title"><div><h2>Pagamenti freelance</h2><span>Collegati automaticamente a Entrate / Uscite e Statistiche</span></div></div><div class="table-wrap"><table class="table freelance-table"><thead><tr><th>Data</th><th>Freelance</th><th>Cliente</th><th>Servizio / progetto</th><th>Importo</th><th>Metodo</th><th>Descrizione</th><th>Azioni</th></tr></thead><tbody>${tableRows||'<tr><td colspan="8" class="empty">Nessun pagamento freelance registrato.</td></tr>'}</tbody></table></div></div>`;
+    $('#addFreelance').onclick=()=>freelancePaymentForm(null,services);
+    qsa('.editFreelance').forEach(b=>b.onclick=()=>freelancePaymentForm(rows.find(x=>String(x.id)===String(b.dataset.id)),services));
+    qsa('.delFreelance').forEach(b=>b.onclick=async()=>{if(!confirm('Eliminare questo pagamento freelance? Verrà eliminata anche la relativa Uscita.'))return;await api('/api/data/freelance_payments/'+b.dataset.id,{method:'DELETE'});toast('Pagamento freelance eliminato');freelancersPage()});
+  }catch(e){pageLoadError('Freelance',e)}
+}
+function freelancePaymentForm(item=null,services=[]){
+  const clients=[...state.clients].sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const clientOptions=['<option value="">Generale EFFE / nessun cliente</option>',...clients.map(x=>`<option value="${x.id}" ${String(item?.client_id||'')===String(x.id)?'selected':''}>${esc(x.name)}</option>`)].join('');
+  const body=`<form id="freelanceForm"><div class="form-grid">
+    <div class="field"><label>Freelance *</label><input class="input" name="freelancer_name" required value="${esc(item?.freelancer_name||'')}" placeholder="Nome collaboratore"></div>
+    <div class="field"><label>Data pagamento *</label><input class="input" name="date" type="date" required value="${esc(item?.date||today())}"></div>
+    <div class="field"><label>Cliente</label><select class="select" name="client_id" id="freelanceClient">${clientOptions}</select></div>
+    <div class="field"><label>Servizio / progetto</label><select class="select" name="client_service_id" id="freelanceService"><option value="">Nessuno</option></select></div>
+    <div class="field"><label>Importo € *</label><input class="input" name="amount" type="number" step="0.01" min="0.01" required value="${item?.amount??''}"></div>
+    <div class="field"><label>Metodo</label><select class="select" name="method"><option value="">—</option>${['Bonifico','Contanti','PayPal','Carta','Altro'].map(x=>`<option ${x===item?.method?'selected':''}>${x}</option>`).join('')}</select></div>
+    <div class="field span-2"><label>Descrizione</label><input class="input" name="description" value="${esc(item?.description||'')}" placeholder="Es. Montaggio 6 Reel"></div>
+    <div class="field span-2"><label>Note</label><textarea class="input" name="notes" rows="3">${esc(item?.notes||'')}</textarea></div>
+  </div></form>`;
+  modal(item?'Modifica pagamento freelance':'Nuovo pagamento freelance',body,async()=>{
+    const data=Object.fromEntries(new FormData($('#freelanceForm')).entries());
+    if(!data.freelancer_name||!data.date||Number(data.amount)<=0)return toast('Compila freelance, data e importo.');
+    data.client_id=data.client_id?Number(data.client_id):null;
+    data.client_service_id=data.client_service_id?Number(data.client_service_id):null;
+    try{
+      if(item?.id)await api('/api/data/freelance_payments/'+item.id,{method:'PUT',body:JSON.stringify(data)});
+      else await api('/api/data/freelance_payments',{method:'POST',body:JSON.stringify(data)});
+      closeModal();toast('Pagamento freelance registrato');freelancersPage();
+    }catch(e){toast(e.message)}
+  });
+  const clientSel=$('#freelanceClient'),serviceSel=$('#freelanceService');
+  const renderServices=()=>{
+    const cid=clientSel.value,available=services.filter(s=>cid&&String(s.client_id)===String(cid));
+    serviceSel.innerHTML='<option value="">Nessuno</option>'+available.map(s=>`<option value="${s.id}" ${String(item?.client_service_id||'')===String(s.id)?'selected':''}>${esc(s.custom_name||s.service_name||'Servizio')} · ${esc(s.billing_type||'')}</option>`).join('');
+  };
+  clientSel.onchange=()=>{item={...item,client_service_id:null};renderServices()};
+  renderServices();
+}
+
 async function financePage(){
   try{await syncSubscriptions(false)}catch(e){console.warn('Sync abbonamenti finanze:',e)}
   const d=await api('/api/data/transactions');
