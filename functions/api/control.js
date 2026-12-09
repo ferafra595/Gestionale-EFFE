@@ -2,7 +2,7 @@ function parseSocial(row){try{const n=JSON.parse(row?.notes||'{}');if(n.kind==='
 function weight(name,qty){const n=String(name||'').toLowerCase(),q=Math.max(1,Number(qty||1));if(n.includes('shoot'))return 4*q;if(n.includes('branding'))return 5*q;if(n.includes('newsletter'))return 2*q;if(n.includes('automaz'))return 4*q;if(n.includes('sito')||n.includes('web'))return 8*q;if(n.includes('ads'))return 3*q;return q}
 function recurrenceStep(v){const x=String(v||'Mensile').toLowerCase();return x==='trimestrale'?3:x==='semestrale'?6:x==='annuale'?12:1}
 function amountOf(s){return Math.max(0,Number(s.price||0))*Math.max(1,Number(s.quantity||1))}
-function activeService(s){return !/terminat|annull|sospes|inattiv/i.test(String(s.status||'Attivo'))}
+function activeService(s,now='9999-12-31'){if(/terminat|annull|sospes|inattiv/i.test(String(s.status||'Attivo')))return false;if(s.start_date&&String(s.start_date)>now)return false;if(s.billing_restart_date&&String(s.billing_restart_date)>now)return false;if(s.end_date&&String(s.end_date)<now)return false;return true}
 function isRecurring(s){return String(s.billing_type||'').toLowerCase()==='ricorrente'}
 function isProject(s){return /progetto|una tantum/i.test(String(s.billing_type||''))}
 const LOW_MAX=3.5,MEDIUM_MAX=6,WEIGHTS={post:1,reel:2,story:.25};
@@ -24,7 +24,7 @@ export async function onRequestGet({env}){
   let social={posts:0,reels:0,stories:0,total:0};
 
   const recurringServices=services
-    .filter(r=>clients.some(c=>String(c.id)===String(r.client_id))&&activeService(r)&&isRecurring(r))
+    .filter(r=>clients.some(c=>String(c.id)===String(r.client_id))&&activeService(r,now)&&isRecurring(r))
     .map(r=>{
       const client=clients.find(c=>String(c.id)===String(r.client_id));
       const step=recurrenceStep(r.recurrence);
@@ -74,7 +74,7 @@ export async function onRequestGet({env}){
     };
   }).filter(Boolean);
 
-  const projectRows=services.filter(s=>activeService(s)&&isProject(s)&&clients.some(c=>String(c.id)===String(s.client_id)));
+  const projectRows=services.filter(s=>activeService(s,now)&&isProject(s)&&clients.some(c=>String(c.id)===String(s.client_id)));
   const projects=projectRows.map(s=>{
     const client=clients.find(c=>String(c.id)===String(s.client_id));
     const value=amountOf(s);
