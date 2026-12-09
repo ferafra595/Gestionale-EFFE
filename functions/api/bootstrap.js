@@ -25,7 +25,7 @@ export async function onRequestPost({env}){
     ]));
     added.push(...await addMissing(db,'leads', [['converted_client_id','INTEGER'],['address','TEXT'],['vat','TEXT']]));
     added.push(...await addMissing(db,'payments', [['period','TEXT'],['auto_generated','INTEGER DEFAULT 0'],['client_service_id','INTEGER']]));
-    added.push(...await addMissing(db,'transactions', [['client_id','INTEGER'],['payment_id','INTEGER'],['payment_receipt_id','INTEGER'],['subscription_id','INTEGER'],['subscription_period','TEXT'],['auto_generated','INTEGER DEFAULT 0']]));
+    added.push(...await addMissing(db,'transactions', [['client_id','INTEGER'],['payment_id','INTEGER'],['payment_receipt_id','INTEGER'],['subscription_id','INTEGER'],['subscription_period','TEXT'],['freelancer_payment_id','INTEGER'],['auto_generated','INTEGER DEFAULT 0']]));
     added.push(...await addMissing(db,'reports', [['social_results_json','TEXT']]));
     added.push(...await addMissing(db,'subscriptions', [['start_date','TEXT'],['closed_date','TEXT'],['auto_expense','INTEGER DEFAULT 1']]));
     added.push(...await addMissing(db,'client_services', [
@@ -58,6 +58,22 @@ export async function onRequestPost({env}){
       FOREIGN KEY(payment_id) REFERENCES payments(id) ON DELETE CASCADE
     )`).run();
 
+    await db.prepare(`CREATE TABLE IF NOT EXISTS freelance_payments(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      freelancer_name TEXT NOT NULL,
+      client_id INTEGER,
+      client_service_id INTEGER,
+      date TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      method TEXT,
+      description TEXT,
+      notes TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(client_id) REFERENCES clients(id) ON DELETE SET NULL,
+      FOREIGN KEY(client_service_id) REFERENCES client_services(id) ON DELETE SET NULL
+    )`).run();
+
     await db.prepare(`CREATE TABLE IF NOT EXISTS appointments(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       client_id INTEGER,
@@ -85,11 +101,14 @@ export async function onRequestPost({env}){
       `CREATE INDEX IF NOT EXISTS idx_transactions_client_date ON transactions(client_id,date)`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_payment ON transactions(payment_id) WHERE payment_id IS NOT NULL`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_payment_receipt ON transactions(payment_receipt_id) WHERE payment_receipt_id IS NOT NULL`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_freelancer_payment ON transactions(freelancer_payment_id) WHERE freelancer_payment_id IS NOT NULL`,
       `CREATE INDEX IF NOT EXISTS idx_payment_receipts_payment ON payment_receipts(payment_id,receipt_date)`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_subscription_period ON transactions(subscription_id,subscription_period) WHERE subscription_id IS NOT NULL AND auto_generated=1`,
       `CREATE INDEX IF NOT EXISTS idx_subscriptions_status_start ON subscriptions(status,start_date)`,
       `CREATE INDEX IF NOT EXISTS idx_appointments_date_time ON appointments(appointment_date,start_time)`,
       `CREATE INDEX IF NOT EXISTS idx_appointments_client ON appointments(client_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_freelance_payments_client_date ON freelance_payments(client_id,date)`,
+      `CREATE INDEX IF NOT EXISTS idx_freelance_payments_service ON freelance_payments(client_service_id)`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_quotes_number ON quotes(quote_number) WHERE quote_number IS NOT NULL`,
       `CREATE INDEX IF NOT EXISTS idx_quotes_client_status ON quotes(client_id,status)`,
       `CREATE INDEX IF NOT EXISTS idx_client_services_billing ON client_services(client_id,billing_type,status,start_date,end_date)`,
