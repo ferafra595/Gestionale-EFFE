@@ -7,7 +7,7 @@ const TABLES={
   contracts:['client_id','title','type','status','value','start_date','end_date','payment_terms','body'],
   invoices:['client_id','number','issue_date','due_date','subtotal','vat_rate','total','status','payment_date','payment_method','notes'],
   payments:['client_id','client_service_id','type','amount','due_date','paid_date','status','method','reference','period','auto_generated','notes'],
-  transactions:['client_id','payment_id','payment_receipt_id','direction','date','category','amount','description','notes'],
+  transactions:['client_id','payment_id','payment_receipt_id','subscription_id','subscription_period','freelancer_payment_id','direction','date','category','amount','description','notes','auto_generated'],
   subscriptions:['name','category','amount','frequency','start_date','renewal_date','status','closed_date','auto_expense','notes'],
   equipment:['name','category','purchase_cost','purchase_date','warranty_end','serial','status','notes'],
   reports:['client_id','title','period','followers','reach','views','interactions','contents','ad_spend','leads','cpl','worked','wins','improve','next_strategy','social_results_json'],
