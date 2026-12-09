@@ -645,7 +645,7 @@ async function controlPage(){
     const d=await api('/api/control'),g=d.guide||{},services=d.recurringServices||[],clients=d.recurringClients||[],projects=d.projects||[],ps=d.projectSummary||{},fr=d.freelance||{};
 
     const serviceRows=services.map(x=>`<tr>
-      <td><strong>${esc(x.name)}</strong><div class="small muted">${esc(x.client_name)}${x.category?' · '+esc(x.category):''}</div></td>
+      <td><strong>${esc(x.name)}</strong><div class="small muted">${esc(x.client_name)}${x.category?' · '+esc(x.category):''}${x.legacy?' · Dati storici':''}</div></td>
       <td>${esc(x.recurrence||'Mensile')}</td>
       <td>${fmtEUR(x.monthly_value)}</td>
       <td>${Number(x.points||0).toFixed(2)}</td>
@@ -665,15 +665,14 @@ async function controlPage(){
       <td>${controlRiskBadge(x.risk)}</td>
     </tr>`).join('');
 
-    const projectRows=projects.map(x=>`<tr>
+    const projectRows=projects.map(x=>{const evaluable=x.risk!=='Da valutare';return `<tr>
       <td><strong>${esc(x.name)}</strong><div class="small muted">${esc(x.client_name)}</div></td>
       <td>${fmtEUR(x.value)}</td>
       <td>${fmtEUR(x.freelanceCost)}</td>
-      <td>${fmtEUR(x.internalEstimated)}</td>
-      <td><strong>${fmtEUR(x.margin)}</strong></td>
-      <td>${x.value>0?Number(x.marginPct).toFixed(1)+'%':'—'}</td>
+      <td><strong>${evaluable?fmtEUR(x.margin):'—'}</strong></td>
+      <td>${evaluable&&x.value>0?Number(x.marginPct).toFixed(1)+'%':'—'}</td>
       <td>${controlRiskBadge(x.risk)}</td>
-    </tr>`).join('');
+    </tr>`}).join('');
 
     $('#content').innerHTML=`<div class="page-head"><div><h1>Controllo Agenzia</h1><p>Valutazione distinta tra sostenibilità dei servizi ricorrenti e marginalità dei progetti.</p></div><button class="btn btn-primary" id="goFreelance">Gestisci freelance</button></div>
 
@@ -683,7 +682,7 @@ async function controlPage(){
       ${kpi('Progetti attivi',ps.count||0,'Una tantum / progetto')}
       ${kpi('Valore progetti',fmtEUR(ps.value),'Valore commerciale attivo')}
       ${kpi('Costi freelance progetti',fmtEUR(ps.freelanceCost),'Costi diretti esterni')}
-      ${kpi('Margine progetti',fmtEUR(ps.margin),'Margine di contribuzione')}
+      ${kpi('Margine progetti valutabili',fmtEUR(ps.margin),'Solo progetti con costi reali registrati')}
       ${kpi('Freelance mese',fmtEUR(fr.month),'Pagamenti collaboratori')}
       ${kpi('Incassi scaduti',d.overdue||0,'Pagamenti clienti scaduti')}
     </div>
@@ -711,10 +710,10 @@ async function controlPage(){
 
     <section class="card" style="margin-top:16px">
       <div class="section-title"><div><h2>Progetti e una tantum</h2><span>Valutazione economica per margine di contribuzione diretto</span></div></div>
-      <div class="control-project-note">Per i progetti non uso il rapporto carico/canone. Il controllo misura <strong>Valore progetto − costi freelance − costo interno stimato</strong>. “Da valutare” significa che non sono ancora presenti costi diretti sufficienti per assegnare un giudizio economico sensato.</div>
+      <div class="control-project-note">Per i progetti considero solo <strong>costi realmente registrati</strong>. Al momento il costo diretto disponibile è il pagamento freelance collegato al progetto. Non uso più il “costo interno indicativo” del catalogo perché non rappresenta necessariamente un costo reale di quel lavoro. Se non risultano costi reali, il progetto resta <strong>Da valutare</strong>.</div>
       <div class="table-wrap"><table class="table control-project-table">
-        <thead><tr><th>Progetto</th><th>Valore</th><th>Freelance</th><th>Costo interno stim.</th><th>Margine</th><th>Margine %</th><th>Valutazione</th></tr></thead>
-        <tbody>${projectRows||'<tr><td colspan="7" class="empty">Nessun progetto attivo configurato.</td></tr>'}</tbody>
+        <thead><tr><th>Progetto</th><th>Valore</th><th>Costi reali freelance</th><th>Margine diretto</th><th>Margine %</th><th>Valutazione</th></tr></thead>
+        <tbody>${projectRows||'<tr><td colspan="6" class="empty">Nessun progetto attivo configurato.</td></tr>'}</tbody>
       </table></div>
     </section>
 
@@ -726,7 +725,7 @@ async function controlPage(){
       <section class="card">
         <div class="section-title"><div><h2>Soglie di valutazione</h2></div></div>
         <div class="guide-grid compact">
-          <div class="guide-item"><span class="badge ok">Basso</span><strong>Ricorrente</strong><p>≤ ${g.lowMax||3.5} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine ≥ ${g.projectMarginMedium||60}%.</p></div>
+          <div class="guide-item"><span class="badge ok">Basso</span><strong>Ricorrente</strong><p>≤ ${g.lowMax||3.5} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine ≥ ${g.projectMarginMedium||60}% sui costi reali registrati.</p></div>
           <div class="guide-item"><span class="badge warn">Medio</span><strong>Ricorrente</strong><p>Tra ${g.lowMax||3.5} e ${g.mediumMax||6} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine tra ${g.projectMarginHigh||35}% e ${g.projectMarginMedium||60}%.</p></div>
           <div class="guide-item"><span class="badge danger">Alto</span><strong>Ricorrente</strong><p>&gt; ${g.mediumMax||6} punti ogni 100 €.</p><strong>Progetto</strong><p>Margine &lt; ${g.projectMarginHigh||35}%.</p></div>
         </div>
