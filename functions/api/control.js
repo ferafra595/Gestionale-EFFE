@@ -41,7 +41,7 @@ export async function onRequestGet({env}){
     }
     social.posts+=posts;social.reels+=reels;social.stories+=stories;
     const pressure=rows.length&&monthlyValue>0?points/(monthlyValue/100):0;
-    const risk=!rows.length?'Nessun ricorrente':pressure>MEDIUM_MAX?'Alto':pressure>LOW_MAX?'Medio':'Basso';
+    const risk=!rows.length?'Nessun ricorrente':monthlyValue<=0?'Da valutare':pressure>MEDIUM_MAX?'Alto':pressure>LOW_MAX?'Medio':'Basso';
     const score=!rows.length?0:Math.max(8,Math.min(100,pressure*12));
     const bits=[];if(posts)bits.push(`${Math.round(posts*10)/10} Post`);if(reels)bits.push(`${Math.round(reels*10)/10} Reel`);if(stories)bits.push(`${Math.round(stories*10)/10} Storie`);if(extras.length)bits.push(extras.slice(0,3).join(' + '));
     return {id:c.id,name:c.name,monthly_value:monthlyValue,score,risk,pressure:Number(pressure.toFixed(2)),points:Number(points.toFixed(2)),summary:bits.join(' · ')||'Nessun servizio ricorrente',services_count:rows.length};
