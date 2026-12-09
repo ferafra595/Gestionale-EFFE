@@ -148,7 +148,7 @@ async function clientServiceForm(client,item=null,currentServices=[]){
     if(data.billing_type==='Progetto'){data.recurrence=null;data.end_date=null;data.period='once'}else{data.due_date=null;data.period=({Mensile:'month',Trimestrale:'quarter',Semestrale:'semester',Annuale:'year'})[data.recurrence]||'month'};
     if(item?.status==='Sospeso'&&data.status==='Attivo')data.billing_restart_date=today();
     const selected=catalog.find(s=>String(s.id)===String(data.service_id)),name=(data.custom_name||selected?.name||'').toLowerCase();
-    if(/social/.test(name)||/social/.test(String(selected?.category||'').toLowerCase())){
+    if(/social|\b(essential|growth|premium)\b/.test(name)||/social/.test(String(selected?.category||'').toLowerCase())){
       data.notes=JSON.stringify({kind:'social_package',posts:Math.max(0,Number($('#svcPosts').value||0)),reels:Math.max(0,Number($('#svcReels').value||0)),stories:Math.max(0,Number($('#svcStories').value||0)),user_notes:data.notes||''});
     }
     if(!data.service_id)data.service_id=null;
@@ -199,10 +199,11 @@ async function clientServiceForm(client,item=null,currentServices=[]){
     const project=type.value==='Progetto';
     qsa('.recurringField',form).forEach(x=>x.style.display=project?'none':'');
     qsa('.projectField',form).forEach(x=>x.style.display=project?'':'none');
-    const selected=catalog.find(s=>String(s.id)===String(catalogSelect.value)),nm=(selected?.name||item?.custom_name||'')+' '+(selected?.category||'');
-    $('.socialFields',form).style.display=/social/i.test(nm)?'block':'none';
+    const selected=catalog.find(s=>String(s.id)===String(catalogSelect.value)),nm=(selected?.name||'')+' '+($('[name=custom_name]',form).value||'')+' '+(selected?.category||'');
+    $('.socialFields',form).style.display=/social|\b(essential|growth|premium)\b/i.test(nm)?'block':'none';
   };
-  type.onchange=refresh;catalogSelect.onchange=refresh;refresh();
+  const fillPreset=()=>{const selected=catalog.find(s=>String(s.id)===String(catalogSelect.value));const nm=(selected?.name||'')+' '+($('[name=custom_name]',form).value||'');const m=nm.match(/\b(essential|growth|premium)\b/i);if(m){const k=m[1].toLowerCase();$('#svcPosts').value=k==='premium'?3:2;$('#svcReels').value=({essential:2,growth:4,premium:5})[k];$('#svcStories').value=0}refresh()};
+  type.onchange=refresh;catalogSelect.onchange=fillPreset; $('[name=custom_name]',form).onchange=fillPreset;refresh();if(!item?.id)fillPreset();
 }
 
 
