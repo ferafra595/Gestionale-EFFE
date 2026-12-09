@@ -652,7 +652,7 @@ async function controlPage(){
       <td>${Number(x.pressure||0).toFixed(2)}</td>
       <td>${fmtEUR(x.freelanceMonthCost||0)}</td>
       <td>${fmtEUR(x.marginMonth||0)}</td>
-      <td>${controlRiskBadge(x.risk)}</td>
+      <td>${controlRiskBadge(x.risk)} <button class="btn btn-ghost" data-control-edit="${esc(String(x.id))}">Modifica</button><div class="small muted">${esc(x.workSummary||"")}${x.otherCost?` · Altri costi ${fmtEUR(x.otherCost)}`:""}</div></td>
     </tr>`).join('');
 
     const clientRows=clients.map(x=>`<tr>
@@ -671,7 +671,7 @@ async function controlPage(){
       <td>${fmtEUR(x.freelanceCost)}</td>
       <td><strong>${evaluable?fmtEUR(x.margin):'—'}</strong></td>
       <td>${evaluable&&x.value>0?Number(x.marginPct).toFixed(1)+'%':'—'}</td>
-      <td>${controlRiskBadge(x.risk)}</td>
+      <td>${controlRiskBadge(x.risk)} <button class="btn btn-ghost" data-control-edit="project-${esc(String(x.id))}">Modifica</button><div class="small muted">Costi diretti: ${fmtEUR(x.directCost)}</div></td>
     </tr>`}).join('');
 
     $('#content').innerHTML=`<div class="page-head"><div><h1>Controllo Agenzia</h1><p>Valutazione distinta tra sostenibilità dei servizi ricorrenti e marginalità dei progetti.</p></div><button class="btn btn-primary" id="goFreelance">Gestisci freelance</button></div>
@@ -692,7 +692,7 @@ async function controlPage(){
       <div class="control-project-note">
         L'indice operativo è <strong>Punti lavoro / 100 € di valore mensile equivalente</strong>.
         Per trimestrali, semestrali e annuali sia valore sia carico vengono riportati a base mensile.
-        Il costo freelance del mese è mostrato separatamente per capire anche l'effetto sul margine.
+        Pesi: post 2, reel 5, carosello 3, storia 1. I contenuti social sono mensili. Il costo freelance considerato è il maggiore tra budget impostato e pagamenti collegati del mese; gli altri costi si aggiungono al calcolo del margine.
       </div>
       <div class="table-wrap"><table class="table control-recurring-services-table">
         <thead><tr><th>Servizio</th><th>Frequenza</th><th>Valore mensile eq.</th><th>Punti lavoro</th><th>Punti / 100 €</th><th>Freelance mese</th><th>Margine diretto mese</th><th>Valutazione</th></tr></thead>
@@ -710,7 +710,7 @@ async function controlPage(){
 
     <section class="card" style="margin-top:16px">
       <div class="section-title"><div><h2>Progetti e una tantum</h2><span>Valutazione economica per margine di contribuzione diretto</span></div></div>
-      <div class="control-project-note">Per i progetti considero solo <strong>costi realmente registrati</strong>. Al momento il costo diretto disponibile è il pagamento freelance collegato al progetto. Non uso più il “costo interno indicativo” del catalogo perché non rappresenta necessariamente un costo reale di quel lavoro. Se non risultano costi reali, il progetto resta <strong>Da valutare</strong>.</div>
+      <div class="control-project-note">Per i progetti considero solo <strong>costi realmente registrati</strong>. Il costo diretto comprende il budget freelance o i pagamenti collegati (il maggiore dei due), più gli altri costi impostati. Non uso più il “costo interno indicativo” del catalogo perché non rappresenta necessariamente un costo reale di quel lavoro. Se non risultano costi registrati o confermati manualmente, il progetto resta <strong>Da valutare</strong>.</div>
       <div class="table-wrap"><table class="table control-project-table">
         <thead><tr><th>Progetto</th><th>Valore</th><th>Costi reali freelance</th><th>Margine diretto</th><th>Margine %</th><th>Valutazione</th></tr></thead>
         <tbody>${projectRows||'<tr><td colspan="6" class="empty">Nessun progetto attivo configurato.</td></tr>'}</tbody>
@@ -732,6 +732,18 @@ async function controlPage(){
       </section>
     </div>`;
     $('#goFreelance').onclick=()=>navigate('freelancers');
+    qsa('[data-control-edit]').forEach(button=>button.onclick=()=>{
+      const id=button.dataset.controlEdit,project=id.startsWith('project-'),x=project?projects.find(p=>'project-'+p.id===id):services.find(p=>String(p.id)===id);
+      if(!x)return;
+      const o=x.override||{},c=x.composition||{};
+      const fields=project?[]:[['posts','Post',c.posts],['reels','Reel',c.reels],['carousels','Caroselli',c.carousels],['stories','Storie',c.stories],['extraPoints','Punti extra',0]];
+      fields.push(['freelanceCost','Budget freelance (€)',null],['otherCost','Altri costi diretti (€)',null]);
+      modal('Modifica valutazione',`<form id="controlEditForm"><p class="small muted">Pagamenti freelance collegati: ${fmtEUR(x.paid||0)}. Lascia vuoto per usare il calcolo automatico. I valori contenuto sono mensili.</p><div class="form-grid">${fields.map(([k,label,v])=>`<div class="field"><label>${label}</label><input class="input" type="number" min="0" step="${['posts','reels','stories','carousels'].includes(k)?'1':'0.01'}" name="${k}" value="${esc(String(o[k]??''))}" placeholder="${esc(String(v??'Automatico'))}"></div>`).join('')}</div><button type="button" class="btn btn-ghost" id="controlReset">Ripristina automatico</button></form>`,async()=>{
+        const f=$('#controlEditForm');if(!f.reportValidity())return;
+        try{await api('/api/control',{method:'PUT',body:JSON.stringify({id,...Object.fromEntries(new FormData(f).entries())})});closeModal();toast('Valutazione salvata');await controlPage()}catch(e){toast(e.message)}
+      });
+      $('#controlReset').onclick=async()=>{try{await api('/api/control',{method:'PUT',body:JSON.stringify({id,reset:true})});closeModal();toast('Valutazione automatica ripristinata');await controlPage()}catch(e){toast(e.message)}};
+    });
   }catch(e){pageLoadError('Controllo Agenzia',e)}
 }
 function pageLoadError(title,e){console.error(title,e);$('#content').innerHTML=`<div class="page-head"><div><h1>${esc(title)}</h1><p>Si è verificato un errore nel caricamento.</p></div></div><div class="card"><div class="notice danger"><strong>Errore:</strong> ${esc(e?.message||'Errore sconosciuto')}</div><button class="btn btn-primary" id="retryPage" style="margin-top:16px">Riprova</button></div>`;$('#retryPage').onclick=()=>navigate(state.page)}
