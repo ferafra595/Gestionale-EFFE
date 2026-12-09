@@ -23,29 +23,56 @@ export async function onRequestGet({env}){
   const clients=cr.results||[],services=sr.results||[],freelance=fr.results||[],expenses=tr.results||[];
   let social={posts:0,reels:0,stories:0,total:0};
 
-  const recurringClients=clients.map(c=>{
-    const rows=services.filter(r=>String(r.client_id)===String(c.id)&&activeService(r)&&isRecurring(r));
-    let posts=0,reels=0,stories=0,points=0,monthlyValue=0,extras=[];
-    for(const r of rows){
-      const step=recurrenceStep(r.recurrence),monthlyAmount=amountOf(r)/step;
-      monthlyValue+=monthlyAmount;
+  const recurringServices=services
+    .filter(r=>clients.some(c=>String(c.id)===String(r.client_id))&&activeService(r)&&isRecurring(r))
+    .map(r=>{
+      const client=clients.find(c=>String(c.id)===String(r.client_id));
+      const step=recurrenceStep(r.recurrence);
+      const monthlyValue=amountOf(r)/step;
       const sb=parseSocial(r);
+      let posts=0,reels=0,stories=0,points=0,workSummary='';
       if(sb){
-        posts+=sb.posts/step;reels+=sb.reels/step;stories+=sb.stories/step;
-        points+=(sb.posts*WEIGHTS.post+sb.reels*WEIGHTS.reel+sb.stories*WEIGHTS.story)/step;
+        posts=sb.posts/step;reels=sb.reels/step;stories=sb.stories/step;
+        points=(sb.posts*WEIGHTS.post+sb.reels*WEIGHTS.reel+sb.stories*WEIGHTS.story)/step;
+        const bits=[];if(posts)bits.push(`${Math.round(posts*10)/10} Post`);if(reels)bits.push(`${Math.round(reels*10)/10} Reel`);if(stories)bits.push(`${Math.round(stories*10)/10} Storie`);
+        workSummary=bits.join(' · ')||'Pacchetto social';
       }else{
         const name=r.custom_name||r.service_name||'Servizio';
-        extras.push(name);
-        points+=weight(name,r.quantity)/step;
+        points=weight(name,r.quantity)/step;
+        workSummary=name;
       }
-    }
-    social.posts+=posts;social.reels+=reels;social.stories+=stories;
-    const pressure=rows.length&&monthlyValue>0?points/(monthlyValue/100):0;
-    const risk=!rows.length?'Nessun ricorrente':monthlyValue<=0?'Da valutare':pressure>MEDIUM_MAX?'Alto':pressure>LOW_MAX?'Medio':'Basso';
-    const score=!rows.length?0:Math.max(8,Math.min(100,pressure*12));
-    const bits=[];if(posts)bits.push(`${Math.round(posts*10)/10} Post`);if(reels)bits.push(`${Math.round(reels*10)/10} Reel`);if(stories)bits.push(`${Math.round(stories*10)/10} Storie`);if(extras.length)bits.push(extras.slice(0,3).join(' + '));
-    return {id:c.id,name:c.name,monthly_value:monthlyValue,score,risk,pressure:Number(pressure.toFixed(2)),points:Number(points.toFixed(2)),summary:bits.join(' · ')||'Nessun servizio ricorrente',services_count:rows.length};
-  }).filter(c=>c.services_count>0);
+      const pressure=monthlyValue>0?points/(monthlyValue/100):0;
+      const risk=monthlyValue<=0?'Da valutare':pressure>MEDIUM_MAX?'Alto':pressure>LOW_MAX?'Medio':'Basso';
+      const freelanceMonthCost=freelance.filter(x=>String(x.client_service_id)===String(r.id)&&String(x.date||'').slice(0,7)===month).reduce((sum,x)=>sum+Number(x.amount||0),0);
+      const marginMonth=monthlyValue-freelanceMonthCost;
+      const marginPct=monthlyValue>0?marginMonth/monthlyValue*100:0;
+      social.posts+=posts;social.reels+=reels;social.stories+=stories;
+      return {
+        id:r.id,client_id:r.client_id,client_name:client?.name||'Cliente',
+        name:r.custom_name||r.service_name||'Servizio',
+        category:r.service_category||'',recurrence:r.recurrence||'Mensile',
+        monthly_value:Number(monthlyValue.toFixed(2)),points:Number(points.toFixed(2)),pressure:Number(pressure.toFixed(2)),risk,
+        workSummary,freelanceMonthCost:Number(freelanceMonthCost.toFixed(2)),marginMonth:Number(marginMonth.toFixed(2)),marginPct:Number(marginPct.toFixed(1)),
+        start_date:r.start_date||'',end_date:r.end_date||''
+      };
+    });
+
+  const recurringClients=clients.map(c=>{
+    const rows=recurringServices.filter(r=>String(r.client_id)===String(c.id));
+    if(!rows.length)return null;
+    const monthlyValue=rows.reduce((s,x)=>s+x.monthly_value,0);
+    const points=rows.reduce((s,x)=>s+x.points,0);
+    const freelanceMonthCost=rows.reduce((s,x)=>s+x.freelanceMonthCost,0);
+    const pressure=monthlyValue>0?points/(monthlyValue/100):0;
+    const risk=monthlyValue<=0?'Da valutare':pressure>MEDIUM_MAX?'Alto':pressure>LOW_MAX?'Medio':'Basso';
+    const marginMonth=monthlyValue-freelanceMonthCost;
+    return {
+      id:c.id,name:c.name,monthly_value:Number(monthlyValue.toFixed(2)),points:Number(points.toFixed(2)),
+      pressure:Number(pressure.toFixed(2)),risk,services_count:rows.length,
+      freelanceMonthCost:Number(freelanceMonthCost.toFixed(2)),marginMonth:Number(marginMonth.toFixed(2)),
+      summary:rows.map(x=>x.name).slice(0,4).join(' · ')
+    };
+  }).filter(Boolean);
 
   const projectRows=services.filter(s=>activeService(s)&&isProject(s)&&clients.some(c=>String(c.id)===String(s.client_id)));
   const projects=projectRows.map(s=>{
@@ -74,7 +101,7 @@ export async function onRequestGet({env}){
   const agencyExpensesMonth=expenses.filter(x=>String(x.date||'').slice(0,7)===month).reduce((s,x)=>s+Number(x.amount||0),0);
 
   return Response.json({
-    recurringClients,clients:recurringClients,projects,
+    recurringServices,recurringClients,clients:recurringClients,projects,
     overdue:Number(or_.results?.[0]?.v||0),packages30:Number(pr.results?.[0]?.v||0),openLeads:Number(lr.results?.[0]?.v||0),
     social,
     projectSummary:{count:projects.length,value:projectValue,freelanceCost:projectFreelance,internalEstimated:projectInternal,margin:projectMargin,marginPct:projectValue>0?projectMargin/projectValue*100:0},
