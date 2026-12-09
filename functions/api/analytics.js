@@ -99,8 +99,10 @@ export async function onRequestGet({env}){
     const scheduledLifetime=pp.filter(p=>String(p.status||'')!=='Annullato').reduce((s,p)=>s+n(p.amount),0);
 
     const income=tx.filter(x=>x.direction==='Entrata').reduce((s,x)=>s+n(x.amount),0),expense=tx.filter(x=>x.direction==='Uscita').reduce((s,x)=>s+n(x.amount),0);
+    const freelanceCost=tx.filter(x=>x.direction==='Uscita'&&String(x.category||'').toLowerCase()==='freelance').reduce((s,x)=>s+n(x.amount),0);
     const cashInCurrentMonth=tx.filter(x=>x.direction==='Entrata'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
     const cashOutCurrentMonth=tx.filter(x=>x.direction==='Uscita'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
+    const freelanceCostCurrentMonth=tx.filter(x=>x.direction==='Uscita'&&String(x.category||'').toLowerCase()==='freelance'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
 
     const projectionForRange=(startPeriod,endPeriod)=>{
       if(!clientIsActive)return {recurring:0,oneTime:0,total:0};
@@ -152,7 +154,7 @@ export async function onRequestGet({env}){
       monthlyValue:currentMRR,currentMRR,
       expectedCurrentMonth,paidCurrentMonth,pendingCurrentMonth,currentMonthCollectionRate,
       paymentsPaid,paymentsPending,overduePayments,scheduledLifetime,collectionRate,
-      actualIncome:income,actualExpense:expense,netActual:income-expense,cashInCurrentMonth,cashOutCurrentMonth,cashNetCurrentMonth:cashInCurrentMonth-cashOutCurrentMonth,
+      actualIncome:income,actualExpense:expense,freelanceCost,netActual:income-expense,cashInCurrentMonth,cashOutCurrentMonth,freelanceCostCurrentMonth,cashNetCurrentMonth:cashInCurrentMonth-cashOutCurrentMonth,
       forecast12:next12.total,forecast12Recurring:next12.recurring,forecast12OneTime:next12.oneTime,
       forecastYearEnd:toYearEnd.total,forecastYearEndRecurring:toYearEnd.recurring,forecastYearEndOneTime:toYearEnd.oneTime,
       annualRecurring:next12.total,remainingYearValue:toYearEnd.total,fullYearValue:next12.recurring,oneTimeValue:next12.oneTime,
@@ -176,6 +178,8 @@ export async function onRequestGet({env}){
   const actualIncome=transactions.filter(x=>x.direction==='Entrata').reduce((s,x)=>s+n(x.amount),0),actualExpense=transactions.filter(x=>x.direction==='Uscita').reduce((s,x)=>s+n(x.amount),0);
   const cashIncomeMonth=transactions.filter(x=>x.direction==='Entrata'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
   const cashExpenseMonth=transactions.filter(x=>x.direction==='Uscita'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
+  const freelanceExpenseMonth=transactions.filter(x=>x.direction==='Uscita'&&String(x.category||'').toLowerCase()==='freelance'&&String(x.date||'').slice(0,7)===currentPeriod).reduce((s,x)=>s+n(x.amount),0);
+  const freelanceExpenseTotal=transactions.filter(x=>x.direction==='Uscita'&&String(x.category||'').toLowerCase()==='freelance').reduce((s,x)=>s+n(x.amount),0);
 
   const activeClientIds=new Set(activeStats.map(x=>String(x.id)));
   const dataQuality={
@@ -196,7 +200,7 @@ export async function onRequestGet({env}){
     remainingYearProjection:activeStats.reduce((s,x)=>s+x.forecastYearEnd,0),
     oneTimeProjection:activeStats.reduce((s,x)=>s+x.forecast12OneTime,0),
     actualIncome,actualExpense,actualNet:actualIncome-actualExpense,
-    cashIncomeMonth,cashExpenseMonth,cashNetMonth:cashIncomeMonth-cashExpenseMonth,
+    cashIncomeMonth,cashExpenseMonth,freelanceExpenseMonth,freelanceExpenseTotal,cashNetMonth:cashIncomeMonth-cashExpenseMonth,
     leads:n(lr.results?.[0]?.v),equipmentValue:n(er.results?.[0]?.v),
     dataQuality,clientStats
   });
