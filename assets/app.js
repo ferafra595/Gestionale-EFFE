@@ -2,7 +2,7 @@ const $=(s,r=document)=>r?.querySelector?.(s)??null;
 const qsa=(s,r=document)=>r?.querySelectorAll?[...r.querySelectorAll(s)]:[];
 const onAll=(selector,event,handler,root=document)=>qsa(selector,root).forEach((el,i)=>el.addEventListener(event,e=>handler(e,el,i)));
 const setClickAll=(selector,handler,root=document)=>qsa(selector,root).forEach((el,i)=>{el.onclick=e=>handler(e,el,i)});
-const EFFE_BUILD='v34-control-freelance';
+const EFFE_BUILD='v35-control-agency';
 const fmtEUR=v=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(v||0));
 const fmtDate=v=>v?new Intl.DateTimeFormat('it-IT',{dateStyle:'medium'}).format(new Date(v+'T00:00:00')):'—';
 const today=()=>new Date().toISOString().slice(0,10);
